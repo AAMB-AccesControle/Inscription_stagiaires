@@ -28,7 +28,9 @@ const NON_STOCKE = ['pdfBase64', 'pdfFileName', 'action', 'mode', 'recap', 'reca
   'corrections', 'montantPrecedent', 'params'];
 // Colonnes de la feuille « Stagiaires » (l'ordre peut être changé à la main : lecture par titre)
 const COLS_STAG = ['sid', 'token', 'companyName', 'nom', 'prenom', 'grade', 'etab', 'tel', 'email',
-  'adherent', 'regime', 'statut', 'invitationEnvoyee', 'completeLe', 'majLe'];
+  'adherent', 'regime', 'statut', 'invitationEnvoyee', 'completeLe', 'majLe', 'correctionsStagiaire'];
+const IDENT_STAG = ['nom', 'prenom', 'grade', 'etab', 'tel', 'email'];
+const LIBELLES_STAG = { nom: 'Nom', prenom: 'Prénom', grade: 'Grade / Fonction', etab: 'Établissement', tel: 'Téléphone', email: 'Email' };
 const STATUT_ATTENTE = 'En attente', STATUT_COMPLET = 'Complété', STATUT_SUPPRIME = 'Supprimé';
 
 /* ---------------------------------------------------------------------
@@ -118,7 +120,12 @@ function completer_(data) {
   const regimes = (data.params && data.params.regimes && data.params.regimes.length) ? data.params.regimes : REGIMES_DEFAUT;
   const regime = String(data.regime || '');
   if (regimes.indexOf(regime) < 0) return { success: false, error: "Régime alimentaire non reconnu" };
-  let row;
+  // Coordonnées vérifiées / corrigées par le stagiaire
+  const ident = {};
+  IDENT_STAG.forEach(k => { ident[k] = String(data[k] === undefined || data[k] === null ? '' : data[k]).trim(); });
+  if (!ident.nom || !ident.prenom || !ident.grade || !ident.tel) return { success: false, error: "Nom, prénom, grade et téléphone sont obligatoires" };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ident.email)) return { success: false, error: "Adresse email invalide" };
+  let row, corrections = [], ancienEmail = '';
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return { success: false, error: "Serveur occupé, merci de réessayer." };
   try {
@@ -128,6 +135,16 @@ function completer_(data) {
     if (!row) return { success: false, error: "Inscription introuvable" };
     if (row.statut === STATUT_SUPPRIME) return { success: false, error: "Cette inscription a été annulée par votre service de formation." };
     const now = maintenant_();
+    ancienEmail = String(row.email || '');
+    IDENT_STAG.forEach(k => {
+      const avant = String(row[k] === undefined || row[k] === null ? '' : row[k]);
+      if (avant.trim() !== ident[k]) corrections.push({ k: k, l: LIBELLES_STAG[k], a: avant, v: ident[k] });
+      row[k] = ident[k];
+    });
+    if (corrections.length) {
+      const trace = now + ' : ' + corrections.map(c => c.l + ' « ' + (c.a || '-') + ' » → « ' + (c.v || '-') + ' »').join(' ; ');
+      row.correctionsStagiaire = row.correctionsStagiaire ? row.correctionsStagiaire + '\n' + trace : trace;
+    }
     row.adherent = String(data.adherent || '').trim();
     row.regime = regime;
     row.statut = STATUT_COMPLET;
@@ -139,8 +156,8 @@ function completer_(data) {
   } finally {
     lock.releaseLock();
   }
-  emailValidation_(row, data);
-  return { success: true };
+  emailValidation_(row, data, corrections, ancienEmail);
+  return { success: true, corrections: corrections.length };
 }
 
 /* ---------------------------------------------------------------------
@@ -426,21 +443,27 @@ function emailInvitation_(row, data) {
 }
 
 /* c) Email de validation après complément */
-function emailValidation_(row, data) {
+function emailValidation_(row, data, corrections, ancienEmail) {
   try {
     const to = String(row.email || '').trim();
     if (!to) return;
     const P = params_(data);
+    const corr = corrections || [];
     const lien = baseUrl_(data) + 'complement.html?s=' + encodeURIComponent(row.sid);
     const contenu =
       '<p style="font-size:16px;color:#23313a;margin:0 0 14px;">Bonjour <strong>' + esc_(row.prenom) + ' ' + esc_(row.nom) + '</strong>,</p>' +
       '<p style="font-size:15px;color:#23313a;line-height:1.6;margin:0 0 18px;">Merci ! Vos informations ont bien été ajoutées à votre inscription aux <strong>' + esc_(P.nomEvenement) + '</strong>' + (P.lieuDates ? ', ' + esc_(P.lieuDates) : '') + '.</p>' +
-      section_('Récapitulatif', table_(ligne_('Nom', row.nom) + ligne_('Prénom', row.prenom) + ligne_('Grade / Fonction', row.grade) +
-        ligne_('Établissement', [row.companyName, row.etab].filter(String).join(' — ')) +
+      (corr.length ? '<div style="background:#fff8d6;border:1px solid #f5d76e;border-radius:8px;padding:12px 16px;margin:0 0 18px 0;color:#5d4a00;font-size:14px;">✏️ ' + corr.length + ' correction' + (corr.length > 1 ? 's' : '') + ' de vos coordonnées (surlignée' + (corr.length > 1 ? 's' : '') + ' en jaune).</div>' : '') +
+      section_('Récapitulatif', table_(
+        IDENT_STAG.map(k => { const c = corr.find(x => x.k === k); return ligne_(LIBELLES_STAG[k], row[k], !!c, c ? c.a : ''); }).join('') +
+        ligne_('Inscrit(e) par', row.companyName) +
         ligne_("N° d'adhérent", row.adherent || 'Non adhérent') + ligne_('Régime alimentaire', row.regime))) +
       bouton_(lien, '✏️ Modifier mes informations', 'Une erreur ?');
-    MailApp.sendEmail({ to: to, replyTo: P.emailContact, name: P.titre || 'AAMB', subject: 'AAMB - Inscription JTB : vos informations sont validées',
-      htmlBody: gabarit_(data, '✓ Informations validées', esc_(P.titre), contenu) });
+    const opts = { to: to, replyTo: P.emailContact, name: P.titre || 'AAMB', subject: 'AAMB - Inscription JTB : vos informations sont validées',
+      htmlBody: gabarit_(data, '✓ Informations validées', esc_(P.titre), contenu) };
+    // email changé : l'ancienne adresse est mise en copie pour information
+    if (ancienEmail && ancienEmail.trim().toLowerCase() !== to.toLowerCase() && /@/.test(ancienEmail)) opts.cc = ancienEmail.trim();
+    MailApp.sendEmail(opts);
   } catch (err) {
     Logger.log('❌ Email validation : ' + err);
   }

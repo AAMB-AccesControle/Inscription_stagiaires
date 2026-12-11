@@ -34,8 +34,20 @@
     <form id="complForm" novalidate onsubmit="return false">
       <section class="section active" id="complSection" hidden>
         <h2 class="section-title">👤 Mes informations</h2>
-        <p class="reading">Votre service de formation vous a inscrit(e) aux journées. Merci de vérifier vos informations et de compléter les deux questions ci-dessous.</p>
-        <div class="readonly-box" id="identity"></div>
+        <p class="reading">Votre service de formation vous a inscrit(e) aux journées. Merci de <strong>vérifier vos coordonnées</strong> (corrigez-les si besoin) puis de compléter les deux questions ci-dessous.</p>
+        <div class="readonly-box" id="inscritPar"></div>
+        <div class="sub-section">
+          <div class="sub-section-title">Mes coordonnées (saisies par votre service de formation)</div>
+          <div class="inline-fields">
+            <div class="form-group" data-q="nom"><label class="required" for="f_nom">Nom</label><input type="text" id="f_nom" name="nom" data-req="1" autocomplete="family-name"></div>
+            <div class="form-group" data-q="prenom"><label class="required" for="f_prenom">Prénom</label><input type="text" id="f_prenom" name="prenom" data-req="1" autocomplete="given-name"></div>
+            <div class="form-group" data-q="grade"><label class="required" for="f_grade">Grade / Fonction</label><input type="text" id="f_grade" name="grade" data-req="1"></div>
+            <div class="form-group" data-q="etab"><label for="f_etab">Établissement (si GHT)</label><input type="text" id="f_etab" name="etab"></div>
+            <div class="form-group" data-q="tel"><label class="required" for="f_tel">Téléphone</label><input type="tel" id="f_tel" name="tel" data-req="1" autocomplete="tel"></div>
+            <div class="form-group" data-q="email"><label class="required" for="f_email">Email</label><input type="email" id="f_email" name="email" data-req="1" data-email="1" autocomplete="email"></div>
+          </div>
+          <p class="help">Si vous modifiez votre email, l'email de validation sera envoyé à la nouvelle adresse (et l'ancienne en sera informée).</p>
+        </div>
         <div class="sub-section">
           <div class="sub-section-title">À compléter</div>
           <div class="form-group" data-q="adherent">
@@ -48,7 +60,6 @@
             <div class="choice-group is-radio" role="radiogroup" id="regimes"></div>
           </div>
         </div>
-        <p class="help">Une information erronée (nom, email, établissement) ? Prévenez votre service de formation, qui peut la corriger avec son lien de modification.</p>
         <div class="buttons"><span></span><button type="button" class="btn-primary" id="submitBtn">✓ Valider mes informations</button></div>
       </section>
 

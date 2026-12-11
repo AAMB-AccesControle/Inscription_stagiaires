@@ -21,6 +21,8 @@ Ordre conseillé : Google d'abord, GitHub ensuite.
    IMPORTANT : ne PAS faire « Nouveau déploiement », sinon l'adresse du script change.
 5. Rechargez le Google Sheet : le menu « AAMB Stagiaires » apparaît
    (relance des stagiaires « En attente », test de l'envoi d'email).
+Le stagiaire voit uniquement sa propre fiche et peut corriger ses coordonnées ; chaque correction est tracée
+dans la colonne « correctionsStagiaire » de la feuille Stagiaires.
 Les feuilles « Inscriptions », « Stagiaires » et « Historique » sont créées automatiquement
 au premier envoi. Les anciennes feuilles ne sont pas touchées.
 
