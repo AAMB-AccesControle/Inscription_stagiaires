@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compléter mon inscription - AAMB</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="logo-aamb.png">
+<meta name="theme-color" content="#0a4c6a">
+<link rel="stylesheet" href="style.css?v=2.0">
+</head>
+<body>
+<div id="loadingOverlay" class="active" role="status" aria-live="polite">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">Chargement de votre inscription...</div>
+  <div>Veuillez patienter quelques instants</div>
+  <div class="loading-error" id="loadingError" hidden></div>
+</div>
+
+<div class="container">
+  <header class="header">
+    <div class="header-logo"><img src="logo-aamb.png" alt="Logo AAMB"></div>
+    <div>
+      <h1 id="evtTitle">AAMB</h1>
+      <p class="subtitle" id="evtSubtitle">Compléter mon inscription</p>
+      <p class="place" id="evtPlace"></p>
+      <span class="mode-badge" id="modeBadge" hidden>✏️ Vous avez déjà complété ce formulaire : vous pouvez le modifier</span>
+    </div>
+  </header>
+  <div class="progress-bar"><div class="progress-fill" id="progressBar" style="width:0"></div></div>
+
+  <div class="form-container">
+    <noscript><div>Ce formulaire nécessite JavaScript. Merci de l'activer ou d'écrire à l'association.</div></noscript>
+    <form id="complForm" novalidate onsubmit="return false">
+      <section class="section active" id="complSection" hidden>
+        <h2 class="section-title">👤 Mes informations</h2>
+        <p class="reading">Votre service de formation vous a inscrit(e) aux journées. Merci de vérifier vos informations et de compléter les deux questions ci-dessous.</p>
+        <div class="readonly-box" id="identity"></div>
+        <div class="sub-section">
+          <div class="sub-section-title">À compléter</div>
+          <div class="form-group" data-q="adherent">
+            <label for="f_adherent">N° d'adhérent AAMB</label>
+            <input type="text" id="f_adherent" name="adherent" autocomplete="off">
+            <p class="help">Laissez vide si vous n'êtes pas adhérent.</p>
+          </div>
+          <div class="form-group" data-q="regime">
+            <div class="q-label required">Régime alimentaire</div>
+            <div class="choice-group is-radio" role="radiogroup" id="regimes"></div>
+          </div>
+        </div>
+        <p class="help">Une information erronée (nom, email, établissement) ? Prévenez votre service de formation, qui peut la corriger avec son lien de modification.</p>
+        <div class="buttons"><span></span><button type="button" class="btn-primary" id="submitBtn">✓ Valider mes informations</button></div>
+      </section>
+
+      <div class="success-message" id="successMessage" hidden>
+        <div class="success-icon">✓</div>
+        <h2>Merci, c'est enregistré !</h2>
+        <p class="detail">Vos informations ont été ajoutées à votre inscription. Un email de validation vous a été envoyé.</p>
+        <p>Pour les modifier plus tard, utilisez à nouveau le lien reçu par email.</p>
+      </div>
+    </form>
+  </div>
+  <footer class="site-footer"><span id="footerContact"></span></footer>
+</div>
+<div class="toast" id="toast" role="alert"></div>
+
+<script src="config.js?v=2.0"></script>
+<script src="commun.js?v=2.0"></script>
+<script src="complement.js?v=2.0"></script>
+</body>
+</html>
