@@ -1,43 +1,33 @@
-# Mise en ligne v2.0 - Formulaire stagiaires AAMB
+# Formulaire stagiaires AAMB - v2.1 (piloté par le Google Sheet)
 
-Ordre conseillé : Google d'abord, GitHub ensuite.
+## Principe
+- Le service de formation inscrit ses stagiaires (index.html) : établissement, facturation,
+  stagiaires, récapitulatif + convention PDF.
+- Chaque stagiaire reçoit un email avec un lien personnel (complement.html) : il voit
+  UNIQUEMENT sa propre fiche, pré-remplie et modifiable, puis répond aux questions qui
+  lui sont réservées (n° d'adhérent, régime alimentaire…).
+- Les questions, types de réponse, propositions, textes, adresses email de l'AAMB et tarifs
+  se règlent dans le Google Sheet, feuilles « Configuration » et « Paramètres »
+  (mode d'emploi : feuille « Aide »). Rien à modifier sur GitHub.
 
-## Ce qui change
-- Le formulaire du service de formation passe à 3 étapes : Établissement & Facturation,
-  Stagiaires (sans n° d'adhérent ni régime), Récapitulatif & Convention.
-  L'étape « Logistique & Transport » est supprimée.
-- Le référent reçoit, comme avant, l'email récapitulatif avec la convention PDF,
-  plus un bouton « Modifier mon inscription ».
-- Chaque stagiaire reçoit un email « Vous êtes inscrit(e) » avec un lien personnel
-  (complement.html) pour saisir son n° d'adhérent et son régime (Aucun / Plat végétalien).
-  Une fois validé, il reçoit un email de confirmation et sa ligne est complétée dans
-  la feuille « Stagiaires » (colonne statut : En attente / Complété / Supprimé).
+## Feuilles du Google Sheet
+- Configuration : une ligne par élément du formulaire (A étape, B bloc, G fiche de chaque
+  stagiaire, H questions du stagiaire, 1 à 8 types de réponse, propositions en colonnes K…).
+- Paramètres : titre, lieu/dates, emailContact, emailCopie (AAMB en copie de chaque
+  inscription), copieValidationStagiaire, adresseRetourConvention, tarifs, date limite…
+- Aide : mode d'emploi.
+- Inscriptions : une ligne par établissement. Stagiaires : une ligne par stagiaire
+  (statut En attente / Complété / Supprimé, corrections faites par le stagiaire).
+- « Inscriptions Stagiaires » : ancienne feuille (v1), n'est plus utilisée.
 
-## 1. Google Apps Script
-1. Google Sheet des inscriptions stagiaires > Extensions > Apps Script.
-2. Sauvegarde : copiez l'ancien Code.gs dans un fichier texte sur votre ordinateur.
-3. Remplacez tout le contenu de Code.gs par apps-script/Code.gs. Enregistrez.
-4. Déployer > Gérer les déploiements > crayon (Modifier) > Version : « Nouvelle version » > Déployer.
-   IMPORTANT : ne PAS faire « Nouveau déploiement », sinon l'adresse du script change.
-5. Rechargez le Google Sheet : le menu « AAMB Stagiaires » apparaît
-   (relance des stagiaires « En attente », test de l'envoi d'email).
-Le stagiaire voit uniquement sa propre fiche et peut corriger ses coordonnées ; chaque correction est tracée
-dans la colonne « correctionsStagiaire » de la feuille Stagiaires.
-Les feuilles « Inscriptions », « Stagiaires » et « Historique » sont créées automatiquement
-au premier envoi. Les anciennes feuilles ne sont pas touchées.
+## Mise à jour du script (Extensions > Apps Script)
+1. Code.gs : remplacer par apps-script/Code.gs.
+2. Fichier « Configuration » (Fichiers > + > Script) : coller apps-script/Configuration.gs.
+3. Enregistrer, puis Déployer > Gérer les déploiements > crayon > Version « Nouvelle version » > Déployer.
+   Ne PAS faire « Nouveau déploiement » (l'adresse changerait).
+4. Dans le Google Sheet (recharger la page) : menu AAMB Stagiaires > Initialiser la configuration
+   (une seule fois). Tant que ce n'est pas fait, les formulaires utilisent les questions d'origine.
 
-## 2. GitHub (site)
-Dans le dépôt > Ajouter un fichier > Télécharger des fichiers, déposez :
-index.html, complement.html, style.css, config.js, commun.js, app.js, complement.js,
-pdf.js, jspdf.umd.min.js, sw.js, manifest.json. Validez.
-
-## 3. Chaque année
-Modifiez uniquement config.js (titre, lieu, dates, tarifs, date limite, texte des repas inclus).
-
-## 4. Test
-Inscrivez-vous avec votre adresse comme référent ET comme stagiaire :
-- vous devez recevoir l'email récapitulatif + PDF, puis l'email « Vous êtes inscrit(e) » ;
-- cliquez « Compléter mes informations », validez : email de validation reçu,
-  ligne « Complété » dans la feuille Stagiaires ;
-- cliquez « Modifier mon inscription » : le statut du stagiaire s'affiche et ses
-  informations sont conservées.
+## Pour le développeur
+config-defaut.js = copie de secours des questions. Après l'avoir modifié :
+`node apps-script/build.js` régénère Configuration.gs.
