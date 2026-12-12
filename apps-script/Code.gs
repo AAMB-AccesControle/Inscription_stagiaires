@@ -498,5 +498,5 @@ function relancerStagiairesEnAttente() {
 }
 
 function testEnvoiMail() {
-  MailApp.sendEmail(EMAIL_COPIE || Session.getActiveUser().getEmail(), "Test autorisation AAMB stagiaires", "✅ L'autorisation MailApp fonctionne.");
+  MailApp.sendEmail(EMAIL_COPIE || EMAIL_CONTACT_DEFAUT, "Test autorisation AAMB stagiaires", "✅ L'autorisation MailApp fonctionne.");
 }
