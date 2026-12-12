@@ -25,7 +25,7 @@ var CFG_TYPES = [
 ];
 var CFG_HEADERS = ['Question / Titre', 'Type de réponse', 'Obligatoire', 'Quantité max (type 5)',
   'Texte d\'aide (sous la question)', 'Visible seulement si la question…', '…a pour réponse',
-  'Libellé court (récap, emails, convention)', 'Sur la convention PDF', 'Identifiant (ne pas modifier)'];
+  'Libellé court (récap, emails, bon de commande)', 'Sur le bon de commande PDF', 'Identifiant (ne pas modifier)'];
 var CFG_COL = { q: 1, type: 2, req: 3, max: 4, info: 5, condId: 6, condVal: 7, short: 8, bc: 9, id: 10, opt: 11 };
 
 /* Identifiants utilisés par le programme : ne pas les renommer ni les supprimer */
@@ -38,21 +38,23 @@ var CFG_PARAMS = [
   ['titre', 'Titre affiché en haut des formulaires'],
   ['sousTitre', 'Sous-titre du formulaire du service de formation'],
   ['sousTitreStagiaire', 'Sous-titre de la page du stagiaire'],
-  ['nomEvenement', 'Nom de l\'événement (emails et convention)'],
-  ['lieuDates', 'Lieu et dates (emails et convention)'],
-  ['association', 'Nom de l\'association (pied de la convention)'],
+  ['nomEvenement', 'Nom de l\'événement (emails et bon de commande)'],
+  ['lieuDates', 'Lieu et dates (emails et bon de commande)'],
+  ['association', 'Nom de l\'association (pied du bon de commande)'],
   ['emailContact', 'Email de contact affiché (adresse de réponse des emails)'],
   ['emailCopie', 'Email(s) AAMB en copie de chaque inscription (plusieurs : séparer par des virgules ; vide = aucune copie)'],
   ['copieValidationStagiaire', 'Mettre aussi l\'AAMB en copie quand un stagiaire complète ses informations (Oui / Non)'],
-  ['adresseRetourConvention', 'Adresse à laquelle le service de formation renvoie la convention signée'],
+  ['adresseRetourConvention', 'Adresse à laquelle le service de formation renvoie le bon de commande signé'],
+  ['mentionPreinscription', 'Mention « pré-inscription » (bon de commande PDF ; {adresse} = adresse de retour ci-dessus)'],
+  ['texteCachet', 'Texte de la case cachet (bon de commande)'],
   ['prixAvant', 'Tarif par stagiaire AVANT la date limite (€ TTC)'],
   ['prixApres', 'Tarif par stagiaire À PARTIR de la date limite (€ TTC)'],
   ['dateLimite', 'Date limite du tarif réduit (format 2027-07-01)'],
-  ['inclus', 'Ce que comprend l\'inscription (affiché sous le tarif et sur la convention)'],
+  ['inclus', 'Ce que comprend l\'inscription (affiché sous le tarif et sur le bon de commande)'],
   ['maxStagiaires', 'Nombre maximum de stagiaires par inscription'],
   ['texteConvention', 'Case à cocher : texte d\'acceptation de la convention'],
   ['detailConvention', 'Case à cocher : texte détaillé sous l\'acceptation'],
-  ['signataireAAMB', 'Signataire AAMB (case signature de la convention)']
+  ['signataireAAMB', 'Signataire AAMB (non utilisé sur le bon de commande, conservé)']
 ];
 
 /* Questions d'origine (copie de config-defaut.js) :
@@ -337,8 +339,8 @@ function cfg_miseEnForme_(sh, nbCols) {
     4: 'Type 5 seulement : nombre maximum proposé (menu 0, 1, 2…). Vide = saisie libre.',
     6: 'Facultatif. Identifiant de la question qui conditionne l\'affichage (dans la même partie du formulaire).',
     7: 'Réponse qui fait apparaître la question (ex. Oui).',
-    8: 'Texte court utilisé dans le récapitulatif, les emails et la convention. Vide = la question complète.',
-    9: 'Oui = la réponse figure sur la convention PDF (encadré établissement, ou colonne du tableau des stagiaires).',
+    8: 'Texte court utilisé dans le récapitulatif, les emails et le bon de commande. Vide = la question complète.',
+    9: 'Oui = la réponse figure sur le bon de commande PDF (encadré établissement, ou détail de chaque stagiaire).',
     10: 'Rempli automatiquement. NE PAS MODIFIER : il relie la question à sa colonne dans les feuilles Inscriptions / Stagiaires.'
   };
   Object.keys(notes).forEach(function (c) { sh.getRange(1, +c).setNote(notes[c]); });
@@ -433,15 +435,15 @@ function cfg_creerAide_(ss) {
     ['COLONNES', ''],
     ['Obligatoire', 'Oui = impossible de valider sans répondre.'],
     ['Visible seulement si…', 'Affiche la question seulement selon une réponse précédente de la même partie. Ex. : « Précisez » visible si regime a pour réponse Autre.'],
-    ['Libellé court', 'Texte court utilisé dans le récapitulatif, les emails et la convention.'],
-    ['Sur la convention PDF', 'Oui = la réponse figure sur la convention (encadré établissement, ou colonne du tableau des stagiaires pour la partie G).'],
+    ['Libellé court', 'Texte court utilisé dans le récapitulatif, les emails et le bon de commande.'],
+    ['Sur le bon de commande PDF', 'Oui = la réponse figure sur le bon de commande (encadré établissement, ou détail de chaque stagiaire pour la partie G).'],
     ['Identifiant', 'Créé automatiquement pour une nouvelle question. Ne jamais le modifier : il relie la question à sa colonne dans les feuilles « Inscriptions » (service) et « Stagiaires » (fiche + partie H).'],
     ['', ''],
     ['IDENTIFIANTS OBLIGATOIRES', '(utilisés par le programme : ne pas supprimer ces lignes)'],
-    ['companyName / billingContactName / billingContactEmail', 'Établissement, nom et email du référent : c\'est à cet email que partent le récapitulatif et la convention.'],
+    ['companyName / billingContactName / billingContactEmail', 'Établissement, nom et email du référent : c\'est à cet email que partent le récapitulatif et le bon de commande.'],
     ['nom / prenom / email (partie G)', 'Nom, prénom et email du stagiaire : c\'est à cet email que partent son lien personnel et sa confirmation.'],
     ['', ''],
-    ['FEUILLE PARAMÈTRES', 'Titre, lieu et dates, adresses email de l\'AAMB (contact, copie des inscriptions, retour de la convention), tarifs et date limite, textes de la convention. Modifier uniquement la colonne « Valeur ».'],
+    ['FEUILLE PARAMÈTRES', 'Titre, lieu et dates, adresses email de l\'AAMB (contact, copie des inscriptions, retour du bon de commande), tarifs et date limite, mention de pré-inscription et textes du bon de commande. Modifier uniquement la colonne « Valeur ».'],
     ['Nouvelle édition', 'Menu AAMB Stagiaires > Archiver les inscriptions : copie « Inscriptions », « Stagiaires » et « Historique » puis les vide.'],
     ['Attention', 'Supprimer une question ne supprime pas sa colonne dans les feuilles de réponses (les anciennes réponses sont conservées). Une nouvelle question crée automatiquement sa colonne au premier envoi.']
   ];

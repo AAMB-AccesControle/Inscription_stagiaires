@@ -23,6 +23,8 @@ window.CONFIG_DEFAUT = {
     emailCopie: 'jtb.partenaire@aamb.asso.fr',
     copieValidationStagiaire: 'Non',
     adresseRetourConvention: 'jtb.partenaire@aamb.asso.fr',
+    mentionPreinscription: "PRÉ-INSCRIPTION : cette inscription n'est pas définitive. Pour la finaliser, merci de retourner ce bon de commande daté, signé et cacheté à {adresse}.",
+    texteCachet: "Cachet de l'établissement",
     prixAvant: 700,
     prixApres: 800,
     dateLimite: '2027-07-01',

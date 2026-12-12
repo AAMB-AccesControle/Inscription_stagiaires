@@ -1,5 +1,5 @@
 /* =====================================================================
-   AAMB - Inscription des stagiaires par le service de formation  (v2.1)
+   AAMB - Inscription des stagiaires par le service de formation  (v2.2)
    Les étapes et les questions viennent de la feuille « Configuration »
    (tout sauf la partie H, réservée à la page du stagiaire).
    ===================================================================== */
@@ -31,7 +31,7 @@ function render() {
   const p = P();
   fillHeader(p, p.sousTitre);
   document.title = 'Formulaire Stagiaires - ' + p.titre;
-  const titles = S.parts.steps.map(s => s.title).concat(['📊 Récapitulatif & Convention']);
+  const titles = S.parts.steps.map(s => s.title).concat(['📊 Récapitulatif']);
   $('#stepper').innerHTML = titles.map((t, i) => `<li data-goto="${i}"><span class="dot">${i + 1}</span><span class="name">${esc(stripEmoji(t))}</span></li>`).join('');
 
   const host = $('#steps'); host.innerHTML = '';
@@ -66,15 +66,15 @@ function render() {
 
   const recap = document.createElement('section');
   recap.className = 'section'; recap.dataset.step = recapIndex(); recap.id = 'recapSection';
-  recap.innerHTML = `<h2 class="section-title">📊 Récapitulatif &amp; Convention</h2>
+  recap.innerHTML = `<h2 class="section-title">📊 Récapitulatif &amp; Engagements</h2>
     <div id="editBanner" class="edit-banner" hidden></div>
     <div id="recapBody"></div>
     <div class="recap-total"><span>MONTANT TOTAL TTC</span><span id="recapTotal">0,00 € TTC</span></div>
     <div id="recapDelta" class="recap-delta" hidden></div>
-    <div class="sub-section" style="margin-top:18px"><div class="sub-section-title">Engagements &amp; Convention</div>
+    <div class="sub-section" style="margin-top:18px"><div class="sub-section-title">Engagements</div>
       <div class="form-group" data-q="acceptConvention"><label class="check-item"><input type="checkbox" id="acceptConvention"><span><strong>${esc(p.texteConvention)}</strong><br><small>${esc(p.detailConvention)}</small></span></label></div>
     </div>
-    <div class="buttons"><button type="button" class="btn-secondary" data-nav="prev">← Retour pour modifier</button><button type="button" class="btn-primary" id="submitBtn">✓ Valider et générer la convention</button></div>`;
+    <div class="buttons"><button type="button" class="btn-secondary" data-nav="prev">← Retour pour modifier</button><button type="button" class="btn-primary" id="submitBtn">✓ Valider la pré-inscription</button></div>`;
   host.appendChild(recap);
 }
 function stripEmoji(s) { return String(s).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2139}\u{FE0F}\u{200D}]/gu, '').trim(); }
@@ -235,14 +235,14 @@ function fillRecap() {
 async function submitForm() {
   const btn = $('#submitBtn'), label = btn.textContent;
   const cg = $('[data-q="acceptConvention"]'); clearErrors(cg);
-  if (!$('#acceptConvention').checked) { setError(cg, 'Vous devez accepter les conditions de la convention.'); toast('Merci d\'accepter la convention.'); return; }
+  if (!$('#acceptConvention').checked) { setError(cg, 'Merci de cocher la case d\'acceptation.'); toast('Merci d\'accepter les engagements.'); return; }
   for (let i = 0; i < S.parts.steps.length; i++) if (!validateStep(i)) { showStep(i); validateStep(i); return; }
   const r = fillRecap();
   if (!r.stags.length) { toast('Ajoutez au moins un stagiaire.'); showStep(Math.max(0, stagiaireStep())); return; }
   if (S.original && !r.nbChanges && !confirm('Aucune correction n\'a été détectée. Voulez-vous quand même renvoyer le formulaire ?')) return;
   btn.disabled = true;
   try {
-    btn.textContent = 'Génération de la convention...';
+    btn.textContent = 'Génération du bon de commande...';
     const token = S.editToken || generateToken(), now = new Date(), cols = ficheCols();
     const data = Object.assign({}, r.values, {
       action: 'inscription', mode: S.editToken ? 'update' : 'create', token,
@@ -262,13 +262,13 @@ async function submitForm() {
         .concat(r.d.removed.map(s => 'Stagiaire retiré : ' + nomDe(s))).join('\n');
     }
     try {
-      data.pdfBase64 = await window.Convention.generer({
-        params: P(), ref: token, date: now, unitPrice: r.pu, total: r.total,
+      data.pdfBase64 = await window.BonCommande.generer({
+        params: Object.assign({}, P(), { mentionPreinscription: String(P().mentionPreinscription || '').replace(/\{adresse\}/g, P().adresseRetourConvention || P().emailContact) }), ref: token, date: now, unitPrice: r.pu, total: r.total,
         etabItems: r.d.fields.filter(f => f.bc && f.value).map(f => [f.label, f.value]),
         colonnes: cols.filter(c => c.bc).map(c => ({ t: labelOf(c), k: c.id, type: c.type })),
         stagiaires: r.stags
       });
-      data.pdfFileName = 'Convention_formation_' + fileSafe(r.values.companyName) + '.pdf';
+      data.pdfFileName = 'Bon_de_commande_stagiaires_' + fileSafe(r.values.companyName) + '.pdf';
     } catch (e) { console.error('PDF', e); }
     btn.textContent = 'Envoi en cours...';
     await sendToScript(data);
@@ -277,8 +277,8 @@ async function submitForm() {
     $('#stepper').hidden = true; $('.progress-bar').hidden = true; $('#liveTotal').hidden = true;
     $('#successMessage').hidden = false;
     $('#successMessage p.detail').textContent = (S.original
-      ? 'Vos modifications ont été enregistrées. Vous allez recevoir par email le récapitulatif et la convention mise à jour.'
-      : 'Votre inscription a été enregistrée. Vous allez recevoir par email le récapitulatif et la convention de formation à retourner signée.')
+      ? 'Vos modifications ont été enregistrées. Vous allez recevoir par email le récapitulatif et le bon de commande mis à jour.'
+      : 'Votre PRÉ-INSCRIPTION a été enregistrée. Vous allez recevoir par email le récapitulatif et le bon de commande : pour finaliser l\'inscription, retournez-le daté, signé et cacheté.')
       + ' Chaque stagiaire concerné reçoit un email pour vérifier ses coordonnées et compléter ses informations.';
     window.scrollTo(0, 0);
   } catch (err) {

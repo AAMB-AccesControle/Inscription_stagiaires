@@ -1,12 +1,12 @@
 /* =====================================================================
-   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.1)
+   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.2)
    ---------------------------------------------------------------------
    À utiliser avec Configuration.gs (même projet Apps Script).
    Fonctionnement :
      1. le service de formation inscrit ses stagiaires (index.html)
         -> feuille « Inscriptions » (1 ligne par établissement)
         -> feuille « Stagiaires »   (1 ligne par stagiaire)
-        -> email récapitulatif + convention PDF au référent (AAMB en copie)
+        -> email récapitulatif + bon de commande PDF au référent (AAMB en copie)
         -> email à chaque stagiaire avec son lien personnel
      2. le stagiaire vérifie sa fiche et répond aux questions de la
         partie H (complement.html?s=...) -> sa ligne de « Stagiaires »
@@ -386,7 +386,7 @@ function ligne_(label, valeur, change, avant) {
 }
 const table_ = rows => '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">' + rows + '</table>';
 
-/* a) Récapitulatif + convention PDF au référent du service de formation (AAMB en copie) */
+/* a) Récapitulatif + bon de commande PDF au référent du service de formation (AAMB en copie) */
 function emailReferent_(data, cfg) {
   try {
     const to = String(data.billingContactEmail || '').trim();
@@ -408,26 +408,27 @@ function emailReferent_(data, cfg) {
     }).join('');
     const bandeau = isUpdate
       ? '<div style="background:#fff8d6;border:2px solid #f5c400;border-radius:10px;padding:18px;margin:0 0 22px 0;color:#5d4a00;font-size:15px;"><strong>✏️ Votre inscription a été modifiée.</strong><br>' +
-        (nbCorr ? nbCorr + ' correction' + (nbCorr > 1 ? 's' : '') + ' (surlignée' + (nbCorr > 1 ? 's' : '') + ' en jaune ci-dessous).' : 'Aucune correction détectée.') + ' La convention jointe est la version complète mise à jour.</div>'
+        (nbCorr ? nbCorr + ' correction' + (nbCorr > 1 ? 's' : '') + ' (surlignée' + (nbCorr > 1 ? 's' : '') + ' en jaune ci-dessous).' : 'Aucune correction détectée.') + ' Le bon de commande joint est la version complète mise à jour.</div>'
       : '';
     const contenu = bandeau +
       '<div style="background:#fdecea;border:3px solid #c0392b;border-radius:10px;padding:18px;margin:0 0 22px 0;text-align:center;">' +
-        '<p style="color:#c0392b;font-size:19px;font-weight:bold;margin:0 0 10px;">⚠️ INSCRIPTION NON DÉFINITIVE</p>' +
-        '<p style="color:#c0392b;font-size:16px;font-weight:bold;margin:0;line-height:1.5;">Pour valider définitivement l\'inscription, retournez-nous la<br><strong>CONVENTION DE FORMATION PDF CI-JOINTE' + (isUpdate ? ' (VERSION MISE À JOUR)' : '') + ', SIGNÉE ET CACHETÉE</strong>, à l\'adresse :<br>' +
+        '<p style="color:#c0392b;font-size:19px;font-weight:bold;margin:0 0 10px;">⚠️ PRÉ-INSCRIPTION - INSCRIPTION NON DÉFINITIVE</p>' +
+        '<p style="color:#c0392b;font-size:16px;font-weight:bold;margin:0;line-height:1.5;">Pour finaliser votre inscription, retournez-nous le<br><strong>BON DE COMMANDE PDF CI-JOINT' + (isUpdate ? ' (VERSION COMPLÈTE MISE À JOUR)' : '') + ', DATÉ, SIGNÉ ET CACHETÉ</strong>, à l\'adresse :<br>' +
         '<a href="mailto:' + esc_(retour) + '" style="color:#c0392b;font-size:18px;">' + esc_(retour) + '</a></p></div>' +
       '<div style="background:#eaf5e6;border-left:4px solid #4a8b38;border-radius:8px;padding:14px 16px;margin:0 0 22px 0;color:#2c5520;font-size:14px;">📧 <strong>Chaque stagiaire reçoit un email</strong> confirmant son inscription par votre service, avec un lien personnel pour vérifier ses coordonnées et compléter ses informations. Vous n\'avez rien à faire de plus.</div>' +
-      bouton_(editLink, '✏️ Modifier mon inscription', 'Ajouter, modifier ou retirer un stagiaire ?') +
+      bouton_(editLink, '✏️ Rouvrir / modifier mon inscription', 'Besoin d\'ajouter, corriger ou retirer un stagiaire ? Ce bouton rouvre votre inscription.') +
       section_('Établissement &amp; Facturation', etab) +
       section_('Stagiaires (' + (Number(data.nbStagiaires) || 0) + ')', cartes) +
       '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;background:#0a4c6a;border-radius:8px;margin-top:22px;"><tr>' +
         '<td style="padding:18px 20px;color:#fff;font-size:17px;font-weight:600;">MONTANT TOTAL TTC<br><span style="font-size:13px;font-weight:normal;">' + (Number(data.nbStagiaires) || 0) + ' × ' + fmt_(Number(data.unitPrice) || 0) + '</span></td>' +
-        '<td style="padding:18px 20px;color:#fff;font-size:24px;font-weight:bold;text-align:right;">' + fmt_(Number(data.totalAmount) || 0) + '</td></tr></table>';
-    const html = gabarit_(data, P, isUpdate ? '✏️ Inscription stagiaires modifiée' : '✓ Inscription stagiaires enregistrée', esc_(P.titre) + ' — ' + esc_(data.companyName || ''), contenu);
+        '<td style="padding:18px 20px;color:#fff;font-size:24px;font-weight:bold;text-align:right;">' + fmt_(Number(data.totalAmount) || 0) + '</td></tr></table>' +
+      '<p style="text-align:center;margin:22px 0 0;"><a href="' + editLink + '" style="color:#0a4c6a;font-weight:600;">✏️ Rouvrir mon inscription pour la corriger</a></p>';
+    const html = gabarit_(data, P, isUpdate ? '✏️ Pré-inscription stagiaires modifiée' : '✓ Pré-inscription stagiaires enregistrée', esc_(P.titre) + ' — ' + esc_(data.companyName || ''), contenu);
     const attachments = [];
     if (data.pdfBase64 && data.pdfBase64.length < 15000000) {
-      try { attachments.push(base64ToBlob_(data.pdfBase64, 'application/pdf', data.pdfFileName || 'Convention_formation.pdf')); } catch (err) { Logger.log('PDF : ' + err); }
+      try { attachments.push(base64ToBlob_(data.pdfBase64, 'application/pdf', data.pdfFileName || 'Bon_de_commande_stagiaires.pdf')); } catch (err) { Logger.log('PDF : ' + err); }
     }
-    const opts = { to: to, replyTo: P.emailContact, subject: (isUpdate ? 'AAMB - Inscription STAGIAIRES modifiée - ' : 'AAMB - Inscription STAGIAIRES enregistrée - ') + (data.companyName || ''), htmlBody: html, attachments: attachments, name: P.titre || 'AAMB' };
+    const opts = { to: to, replyTo: P.emailContact, subject: (isUpdate ? 'AAMB - PRÉ-INSCRIPTION stagiaires modifiée - ' : 'AAMB - PRÉ-INSCRIPTION stagiaires - bon de commande à retourner signé - ') + (data.companyName || ''), htmlBody: html, attachments: attachments, name: P.titre || 'AAMB' };
     const cc = emailCopie_(P); if (cc) opts.cc = cc;
     MailApp.sendEmail(opts);
   } catch (err) {
@@ -455,9 +456,9 @@ function emailInvitation_(row, data, cfg) {
       '<p style="font-size:16px;color:#23313a;margin:0 0 14px;">Bonjour <strong>' + esc_(row.prenom) + ' ' + esc_(row.nom) + '</strong>,</p>' +
       '<p style="font-size:15px;color:#23313a;line-height:1.6;margin:0 0 18px;">Votre service de formation <strong>(' + esc_(data.companyName || row.companyName) + ')</strong> vous a inscrit(e) aux <strong>' + esc_(P.nomEvenement) + '</strong>' + (P.lieuDates ? ', ' + esc_(P.lieuDates) : '') + '.</p>' +
       '<div style="background:#fff8e1;border:1px solid #f5d76e;border-radius:8px;padding:14px 16px;margin:0 0 22px 0;color:#6d5200;font-size:15px;">📝 Merci de <strong>vérifier vos coordonnées</strong>' + (questions ? ' et de compléter : ' + questions : '') + '. Cela prend une minute.</div>' +
-      bouton_(lien, '📝 Compléter mes informations', '') +
+      bouton_(lien, '📝 Ouvrir mon inscription (compléter / corriger)', '') +
       section_('Votre inscription', table_(lignesFiche_(parts, row) + ligne_('Inscrit(e) par', data.companyName || row.companyName) + (data.billingContactName ? ligne_('Référent', data.billingContactName) : ''))) +
-      '<p style="font-size:13px;color:#666;">Ce lien vous est personnel : vous seul(e) y voyez vos informations, et vous pourrez l\'utiliser à nouveau pour modifier vos réponses.</p>';
+      '<p style="font-size:13px;color:#666;">Ce bouton vous est personnel et reste valable : vous seul(e) y voyez vos informations, et vous pouvez rouvrir votre inscription à tout moment pour la corriger.</p>';
     MailApp.sendEmail({ to: to, replyTo: P.emailContact, name: P.titre || 'AAMB', subject: 'AAMB - Votre inscription aux JTB : informations à compléter',
       htmlBody: gabarit_(data, P, '✓ Vous êtes inscrit(e) !', esc_(P.titre), contenu) });
     return true;
@@ -481,7 +482,7 @@ function emailValidation_(row, data, cfg, corrections, ancienEmail) {
       '<p style="font-size:15px;color:#23313a;line-height:1.6;margin:0 0 18px;">Merci ! Vos informations ont bien été ajoutées à votre inscription aux <strong>' + esc_(P.nomEvenement) + '</strong>' + (P.lieuDates ? ', ' + esc_(P.lieuDates) : '') + '.</p>' +
       (corr.length ? '<div style="background:#fff8d6;border:1px solid #f5d76e;border-radius:8px;padding:12px 16px;margin:0 0 18px 0;color:#5d4a00;font-size:14px;">✏️ ' + corr.length + ' correction' + (corr.length > 1 ? 's' : '') + ' de vos coordonnées (surlignée' + (corr.length > 1 ? 's' : '') + ' en jaune).</div>' : '') +
       section_('Récapitulatif', table_(lignesFiche_(parts, row, corr) + ligne_('Inscrit(e) par', row.companyName) + reponses)) +
-      bouton_(lien, '✏️ Modifier mes informations', 'Une erreur ?');
+      bouton_(lien, '✏️ Rouvrir mon inscription', 'Une correction à apporter ? Ce bouton rouvre votre inscription.');
     const opts = { to: to, replyTo: P.emailContact, name: P.titre || 'AAMB', subject: 'AAMB - Inscription JTB : vos informations sont validées',
       htmlBody: gabarit_(data, P, '✓ Informations validées', esc_(P.titre), contenu) };
     const cc = [];
