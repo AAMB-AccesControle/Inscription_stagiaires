@@ -2,8 +2,8 @@
    servie en priorité ; la copie locale ne sert qu'en cas de coupure.
    (L'ancienne version servait la copie locale en priorité et ne se
    mettait jamais à jour.) */
-const CACHE_NAME = 'stagiaire-aamb-v2.0';
-const FILES = ['./', './index.html', './complement.html', './style.css', './config.js', './commun.js', './app.js', './complement.js', './pdf.js', './jspdf.umd.min.js', './logo-aamb.png', './manifest.json'];
+const CACHE_NAME = 'stagiaire-aamb-v2.1';
+const FILES = ['./', './index.html', './complement.html', './style.css', './config-defaut.js', './commun.js', './app.js', './complement.js', './pdf.js', './jspdf.umd.min.js', './logo-aamb.png', './manifest.json'];
 
 self.addEventListener('install', event => {
   self.skipWaiting();

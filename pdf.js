@@ -97,31 +97,29 @@
     const J = (root.jspdf && root.jspdf.jsPDF) || root.jsPDF;
     const doc = new J({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
     const title = 'CONVENTION DE FORMATION';
-    const v = ctx.values, p = ctx.params;
+    const p = ctx.params;
     let y = header(doc, ctx, title, logo);
 
     y = sectionTitle(doc, y, 'Établissement employeur');
-    const items = [
-      ['Établissement', v.companyName],
-      ['Adresse', [v.billingAddress, [v.billingZip, v.billingCity].filter(Boolean).join(' ')].filter(Boolean).join('\n')],
-      ['N° SIRET', v.billingSiret],
-      ['N° de commande (Chorus Pro)', v.billingOrderNum || 'N/A'],
-      ['Code service', v.billingServiceCode || '-'],
-      ['Contact (service de formation)', [v.billingContactName, v.billingContactEmail, v.billingContactPhone].filter(Boolean).join('\n')]
-    ];
-    y = infoBox(doc, y, items);
+    y = infoBox(doc, y, ctx.etabItems && ctx.etabItems.length ? ctx.etabItems : [['Établissement', '-']]);
 
     y = sectionTitle(doc, y, 'Liste des ' + ctx.stagiaires.length + ' stagiaire(s)');
-    const cols = [{ t: '#', w: 8 }, { t: 'Nom / Prénom', w: 50, bold: true }, { t: 'Grade / Fonction', w: 45 }, { t: 'Établissement', w: 36 }, { t: 'Email', w: W - 2 * M - 139 }];
+    // Colonnes = questions de la fiche stagiaire marquées « Sur la convention PDF »
+    const dispo = W - 2 * M - 8, poids = c => c.type === '3' ? 1.5 : 1;
+    const somme = ctx.colonnes.reduce((t, c) => t + poids(c), 0) || 1;
+    const cols = [{ t: '#', w: 8, k: '#' }].concat(ctx.colonnes.map((c, i) => ({ t: c.t, k: c.k, w: dispo * poids(c) / somme, bold: i === 0 })));
     const pad = 1.8, lh = 3.7;
     const head = () => {
-      color(doc, BRAND, 'fill'); doc.rect(M, y, W - 2 * M, 7, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
-      let x = M; cols.forEach(c => { doc.text(c.t, x + pad, y + 4.8); x += c.w; }); y += 7;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
+      const hc = cols.map(c => doc.splitTextToSize(clean(c.t), c.w - 2 * pad));
+      const hh = Math.max.apply(null, hc.map(l => l.length)) * 3.4 + 3.6;
+      color(doc, BRAND, 'fill'); doc.rect(M, y, W - 2 * M, hh, 'F');
+      doc.setTextColor(255, 255, 255);
+      let x = M; cols.forEach((c, k) => { doc.text(hc[k], x + pad, y + 4.6); x += c.w; }); y += hh;
     };
     head();
     ctx.stagiaires.forEach((s, i) => {
-      const vals = [String(i + 1), s.nom + ' ' + s.prenom, s.grade, s.etab || '-', s.email];
+      const vals = cols.map(c => c.k === '#' ? String(i + 1) : (s[c.k] || '-'));
       doc.setFontSize(8.5);
       const cells = cols.map((c, k) => { doc.setFont('helvetica', c.bold ? 'bold' : 'normal'); return doc.splitTextToSize(clean(vals[k]), c.w - 2 * pad); });
       const h = Math.max.apply(null, cells.map(c => c.length)) * lh + 2 * pad;
@@ -149,7 +147,7 @@
     const inc = doc.splitTextToSize(clean(p.inclus || ''), W - 2 * M);
     doc.text(inc, M, y); y += inc.length * 3.8 + 3;
     doc.setFont('helvetica', 'bold'); color(doc, DARK);
-    const eng = doc.splitTextToSize(clean(p.texteConvention + ' ' + p.detailConvention), W - 2 * M);
+    const eng = doc.splitTextToSize(clean((p.texteConvention || '') + ' ' + (p.detailConvention || '')), W - 2 * M);
     if (y + eng.length * 3.8 + 40 > BOTTOM) { doc.addPage(); y = header(doc, ctx, title, logo); }
     doc.text(eng, M, y); y += eng.length * 3.8 + 4;
 

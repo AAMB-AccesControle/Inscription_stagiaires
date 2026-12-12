@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="logo-aamb.png">
 <meta name="theme-color" content="#0a4c6a">
-<link rel="stylesheet" href="style.css?v=2.0">
+<link rel="stylesheet" href="style.css?v=2.1">
 </head>
 <body>
 <div id="loadingOverlay" class="active" role="status" aria-live="polite">
@@ -34,32 +34,10 @@
     <form id="complForm" novalidate onsubmit="return false">
       <section class="section active" id="complSection" hidden>
         <h2 class="section-title">👤 Mes informations</h2>
-        <p class="reading">Votre service de formation vous a inscrit(e) aux journées. Merci de <strong>vérifier vos coordonnées</strong> (corrigez-les si besoin) puis de compléter les deux questions ci-dessous.</p>
+        <p class="reading">Votre service de formation vous a inscrit(e). Merci de <strong>vérifier vos coordonnées</strong> (corrigez-les si besoin) puis de compléter les questions ci-dessous.</p>
         <div class="readonly-box" id="inscritPar"></div>
-        <div class="sub-section">
-          <div class="sub-section-title">Mes coordonnées (saisies par votre service de formation)</div>
-          <div class="inline-fields">
-            <div class="form-group" data-q="nom"><label class="required" for="f_nom">Nom</label><input type="text" id="f_nom" name="nom" data-req="1" autocomplete="family-name"></div>
-            <div class="form-group" data-q="prenom"><label class="required" for="f_prenom">Prénom</label><input type="text" id="f_prenom" name="prenom" data-req="1" autocomplete="given-name"></div>
-            <div class="form-group" data-q="grade"><label class="required" for="f_grade">Grade / Fonction</label><input type="text" id="f_grade" name="grade" data-req="1"></div>
-            <div class="form-group" data-q="etab"><label for="f_etab">Établissement (si GHT)</label><input type="text" id="f_etab" name="etab"></div>
-            <div class="form-group" data-q="tel"><label class="required" for="f_tel">Téléphone</label><input type="tel" id="f_tel" name="tel" data-req="1" autocomplete="tel"></div>
-            <div class="form-group" data-q="email"><label class="required" for="f_email">Email</label><input type="email" id="f_email" name="email" data-req="1" data-email="1" autocomplete="email"></div>
-          </div>
-          <p class="help">Si vous modifiez votre email, l'email de validation sera envoyé à la nouvelle adresse (et l'ancienne en sera informée).</p>
-        </div>
-        <div class="sub-section">
-          <div class="sub-section-title">À compléter</div>
-          <div class="form-group" data-q="adherent">
-            <label for="f_adherent">N° d'adhérent AAMB</label>
-            <input type="text" id="f_adherent" name="adherent" autocomplete="off">
-            <p class="help">Laissez vide si vous n'êtes pas adhérent.</p>
-          </div>
-          <div class="form-group" data-q="regime">
-            <div class="q-label required">Régime alimentaire</div>
-            <div class="choice-group is-radio" role="radiogroup" id="regimes"></div>
-          </div>
-        </div>
+        <div class="sub-section" id="ficheBox"></div>
+        <div class="sub-section" id="complBox"></div>
         <div class="buttons"><span></span><button type="button" class="btn-primary" id="submitBtn">✓ Valider mes informations</button></div>
       </section>
 
@@ -75,8 +53,8 @@
 </div>
 <div class="toast" id="toast" role="alert"></div>
 
-<script src="config.js?v=2.0"></script>
-<script src="commun.js?v=2.0"></script>
-<script src="complement.js?v=2.0"></script>
+<script src="config-defaut.js?v=2.1"></script>
+<script src="commun.js?v=2.1"></script>
+<script src="complement.js?v=2.1"></script>
 </body>
 </html>

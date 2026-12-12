@@ -7,12 +7,12 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="logo-aamb.png">
 <meta name="theme-color" content="#0a4c6a">
-<link rel="stylesheet" href="style.css?v=2.0">
+<link rel="stylesheet" href="style.css?v=2.1">
 </head>
 <body>
-<div id="loadingOverlay" role="status" aria-live="polite">
+<div id="loadingOverlay" class="active" role="status" aria-live="polite">
   <div class="loading-spinner"></div>
-  <div class="loading-text">Chargement de votre inscription...</div>
+  <div class="loading-text" id="loadingText">Chargement du formulaire...</div>
   <div>Veuillez patienter quelques instants</div>
   <div class="loading-error" id="loadingError" hidden></div>
 </div>
@@ -28,73 +28,13 @@
     </div>
   </header>
 
-  <ol class="stepper" id="stepper" aria-label="Étapes du formulaire">
-    <li data-goto="0"><span class="dot">1</span><span class="name">Établissement &amp; Facturation</span></li>
-    <li data-goto="1"><span class="dot">2</span><span class="name">Les Stagiaires</span></li>
-    <li data-goto="2"><span class="dot">3</span><span class="name">Récapitulatif &amp; Convention</span></li>
-  </ol>
+  <ol class="stepper" id="stepper" aria-label="Étapes du formulaire"></ol>
   <div class="progress-bar"><div class="progress-fill" id="progressBar" style="width:0"></div></div>
 
   <div class="form-container">
     <noscript><div>Ce formulaire nécessite JavaScript. Merci de l'activer ou d'écrire à l'association.</div></noscript>
     <form id="stagForm" novalidate onsubmit="return false">
-
-      <!-- ÉTAPE 1 -->
-      <section class="section" data-step="0">
-        <h2 class="section-title">🏢 Établissement &amp; Facturation</h2>
-        <div class="price-info"><strong>Information importante :</strong> la facturation est dématérialisée. Pour les établissements publics, merci de préparer votre numéro de commande et votre numéro SIRET pour le portail CHORUS PRO.</div>
-        <div class="sub-section">
-          <div class="sub-section-title">Informations de l'établissement</div>
-          <div class="inline-fields">
-            <div class="form-group" data-q="companyName"><label class="required" for="f_companyName">Nom de l'établissement</label><input type="text" id="f_companyName" name="companyName" data-req="1"></div>
-            <div class="form-group" data-q="billingAddress"><label class="required" for="f_billingAddress">Adresse postale</label><input type="text" id="f_billingAddress" name="billingAddress" data-req="1"></div>
-            <div class="form-group" data-q="billingZip"><label class="required" for="f_billingZip">Code postal</label><input type="text" id="f_billingZip" name="billingZip" data-req="1" inputmode="numeric"></div>
-            <div class="form-group" data-q="billingCity"><label class="required" for="f_billingCity">Ville</label><input type="text" id="f_billingCity" name="billingCity" data-req="1"></div>
-            <div class="form-group" data-q="billingSiret"><label class="required" for="f_billingSiret">N° SIRET</label><input type="text" id="f_billingSiret" name="billingSiret" data-req="1" inputmode="numeric"></div>
-            <div class="form-group" data-q="billingOrderNum"><label for="f_billingOrderNum">N° de commande (Chorus Pro)</label><input type="text" id="f_billingOrderNum" name="billingOrderNum"></div>
-            <div class="form-group" data-q="billingServiceCode"><label for="f_billingServiceCode">Code service</label><input type="text" id="f_billingServiceCode" name="billingServiceCode"></div>
-          </div>
-        </div>
-        <div class="sub-section">
-          <div class="sub-section-title">Contact pour la facturation (service de formation)</div>
-          <div class="inline-fields">
-            <div class="form-group" data-q="billingContactName"><label class="required" for="f_billingContactName">Nom du référent</label><input type="text" id="f_billingContactName" name="billingContactName" data-req="1"></div>
-            <div class="form-group" data-q="billingContactEmail"><label class="required" for="f_billingContactEmail">Email du référent</label><input type="email" id="f_billingContactEmail" name="billingContactEmail" data-req="1" data-email="1"></div>
-            <div class="form-group" data-q="billingContactPhone"><label for="f_billingContactPhone">Téléphone</label><input type="tel" id="f_billingContactPhone" name="billingContactPhone"></div>
-          </div>
-          <p class="help">Le récapitulatif et la convention de formation seront envoyés à cette adresse.</p>
-        </div>
-        <div class="buttons"><span></span><button type="button" class="btn-primary" data-nav="next">Continuer : Les Stagiaires →</button></div>
-      </section>
-
-      <!-- ÉTAPE 2 -->
-      <section class="section" data-step="1">
-        <h2 class="section-title">👥 Les Stagiaires</h2>
-        <div class="price-info" id="priceInfo"></div>
-        <div class="sub-section">
-          <div class="sub-section-title">Stagiaires inscrits</div>
-          <p class="reading">Chaque stagiaire recevra un email confirmant son inscription par votre service, avec un lien personnel pour compléter lui-même son <strong>numéro d'adhérent</strong> et son <strong>régime alimentaire</strong>. Son adresse email est donc indispensable.</p>
-          <div id="stagiaires"></div>
-          <button type="button" class="btn-add-person" id="addStagiaire">+ Ajouter un stagiaire</button>
-        </div>
-        <div class="buttons"><button type="button" class="btn-secondary" data-nav="prev">← Établissement &amp; Facturation</button><button type="button" class="btn-primary" data-nav="next">Continuer : Récapitulatif →</button></div>
-      </section>
-
-      <!-- ÉTAPE 3 -->
-      <section class="section" data-step="2" id="recapSection">
-        <h2 class="section-title">📊 Récapitulatif &amp; Convention</h2>
-        <div id="editBanner" class="edit-banner" hidden></div>
-        <div id="recapBody"></div>
-        <div class="recap-total"><span>MONTANT TOTAL TTC</span><span id="recapTotal">0,00 € TTC</span></div>
-        <div id="recapDelta" class="recap-delta" hidden></div>
-        <div class="sub-section" style="margin-top:18px">
-          <div class="sub-section-title">Engagements &amp; Convention</div>
-          <div class="form-group" data-q="acceptConvention">
-            <label class="check-item"><input type="checkbox" id="acceptConvention" name="acceptConvention"><span><strong id="txtConvention"></strong><br><small id="txtConventionDetail"></small></span></label>
-          </div>
-        </div>
-        <div class="buttons"><button type="button" class="btn-secondary" data-nav="prev">← Retour pour modifier</button><button type="button" class="btn-primary" id="submitBtn">✓ Valider et générer la convention</button></div>
-      </section>
+      <div id="steps"></div>
 
       <div class="success-message" id="successMessage" hidden>
         <div class="success-icon">✓</div>
@@ -110,10 +50,10 @@
 <div class="live-total" id="liveTotal" hidden><span id="liveTotalLabel">Total estimé :</span><strong id="liveTotalValue">0,00 € TTC</strong></div>
 <div class="toast" id="toast" role="alert"></div>
 
-<script src="jspdf.umd.min.js?v=2.0"></script>
-<script src="config.js?v=2.0"></script>
-<script src="commun.js?v=2.0"></script>
-<script src="pdf.js?v=2.0"></script>
-<script src="app.js?v=2.0"></script>
+<script src="jspdf.umd.min.js?v=2.1"></script>
+<script src="config-defaut.js?v=2.1"></script>
+<script src="commun.js?v=2.1"></script>
+<script src="pdf.js?v=2.1"></script>
+<script src="app.js?v=2.1"></script>
 </body>
 </html>

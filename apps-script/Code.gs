@@ -1,47 +1,40 @@
 /* =====================================================================
-   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.0)
+   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.1)
    ---------------------------------------------------------------------
-   Remplace entièrement l'ancien Code.gs du Google Sheet des stagiaires.
+   À utiliser avec Configuration.gs (même projet Apps Script).
    Fonctionnement :
      1. le service de formation inscrit ses stagiaires (index.html)
         -> feuille « Inscriptions » (1 ligne par établissement)
         -> feuille « Stagiaires »   (1 ligne par stagiaire)
-        -> email récapitulatif + convention PDF au référent
+        -> email récapitulatif + convention PDF au référent (AAMB en copie)
         -> email à chaque stagiaire avec son lien personnel
-     2. le stagiaire complète son n° d'adhérent et son régime
-        (complement.html?s=...) -> sa ligne de « Stagiaires » est
-        complétée, il reçoit un email de validation.
-   Les feuilles sont créées automatiquement au premier envoi.
+     2. le stagiaire vérifie sa fiche et répond aux questions de la
+        partie H (complement.html?s=...) -> sa ligne de « Stagiaires »
+        est complétée, il reçoit un email de validation.
+   Les questions, adresses et tarifs sont dans les feuilles
+   « Configuration » et « Paramètres » (menu AAMB Stagiaires).
    ===================================================================== */
 
 const SHEET_INSCRIPTIONS = "Inscriptions";
 const SHEET_STAGIAIRES = "Stagiaires";
 const SHEET_HISTORIQUE = "Historique";
-const EMAIL_CONTACT_DEFAUT = "jtb.partenaire@aamb.asso.fr";   // utilisé si le formulaire n'en envoie pas
-const EMAIL_COPIE = "jtb.partenaire@aamb.asso.fr";            // en copie de l'email au référent ("" pour aucune)
 const FORM_URL_DEFAUT = "https://aamb-accescontrole.github.io/Inscription_stagiaires/";
-const REGIMES_DEFAUT = ["Aucun", "Plat végétalien"];
 const FUSEAU = "Europe/Paris";
 
 // Données du formulaire qui ne vont PAS dans la feuille « Inscriptions »
 const NON_STOCKE = ['pdfBase64', 'pdfFileName', 'action', 'mode', 'recap', 'recapStagiaires', 'stagiaires',
   'corrections', 'montantPrecedent', 'params'];
-// Colonnes de la feuille « Stagiaires » (l'ordre peut être changé à la main : lecture par titre)
+// Colonnes techniques de la feuille « Stagiaires » (les questions s'ajoutent après)
 const COLS_STAG = ['sid', 'token', 'companyName', 'nom', 'prenom', 'grade', 'etab', 'tel', 'email',
   'adherent', 'regime', 'statut', 'invitationEnvoyee', 'completeLe', 'majLe', 'correctionsStagiaire'];
-const IDENT_STAG = ['nom', 'prenom', 'grade', 'etab', 'tel', 'email'];
-const LIBELLES_STAG = { nom: 'Nom', prenom: 'Prénom', grade: 'Grade / Fonction', etab: 'Établissement', tel: 'Téléphone', email: 'Email' };
+const COLS_INTERNES = ['token', 'invitationEnvoyee', 'majLe', 'correctionsStagiaire', 'completeLe'];
 const STATUT_ATTENTE = 'En attente', STATUT_COMPLET = 'Complété', STATUT_SUPPRIME = 'Supprimé';
 
 /* ---------------------------------------------------------------------
-   Menu du Google Sheet
+   Menu et publication automatique des modifications de configuration
    --------------------------------------------------------------------- */
-function onOpen() {
-  SpreadsheetApp.getUi().createMenu('AAMB Stagiaires')
-    .addItem('Relancer les stagiaires « En attente »', 'relancerStagiairesEnAttente')
-    .addItem("Tester l'autorisation email", 'testEnvoiMail')
-    .addToUi();
-}
+function onOpen() { cfg_ajouterMenu(); }
+function onEdit(e) { cfg_surModification(e); }
 
 /* ---------------------------------------------------------------------
    Réception des formulaires
@@ -60,6 +53,7 @@ function doPost(e) {
 /* 1. Inscription (ou modification) par le service de formation */
 function inscrire_(data) {
   if (!data.token) throw new Error("Référence d'inscription manquante");
+  const cfg = cfg_config_(), parts = cfg_parties_(cfg);
   const isUpdate = data.mode === 'update';
   const now = maintenant_();
   const aInviter = [];
@@ -70,28 +64,30 @@ function inscrire_(data) {
     const ins = feuille_(ss, SHEET_INSCRIPTIONS, ['token', 'timestamp', 'dateInscription']);
     const rec = {};
     Object.keys(data).forEach(k => { if (NON_STOCKE.indexOf(k) < 0) rec[k] = data[k]; });
-    rec.paramsJson = JSON.stringify(data.params || {});   // pour les relances depuis le menu
     ecrireLigne_(ins, 'token', rec, isUpdate);
 
-    // Stagiaires : on fusionne avec ce qui existe (n° adhérent et régime saisis
-    // par les stagiaires conservés), on marque « Supprimé » ceux retirés.
+    // Stagiaires : fusion avec l'existant (réponses du stagiaire conservées),
+    // ceux retirés passent en « Supprimé ».
+    const ficheIds = parts.fiche.map(r => r.id);
     const st = feuilleStagiaires_(ss);
     const t = lireTable_(st);
+    assurerColonnes_(st, t, ficheIds.concat(parts.complement.map(r => r.id)));
     const recus = {};
     (data.stagiaires || []).forEach(s => {
       if (!s || !s.sid) return;
       recus[s.sid] = true;
       let row = t.rows.find(r => String(r.sid) === String(s.sid) && String(r.token) === String(data.token));
-      const ident = { companyName: data.companyName || '', nom: s.nom || '', prenom: s.prenom || '', grade: s.grade || '', etab: s.etab || '', tel: s.tel || '', email: String(s.email || '').trim() };
+      const ident = { companyName: data.companyName || '' };
+      ficheIds.forEach(k => { ident[k] = String(s[k] === undefined || s[k] === null ? '' : s[k]).trim(); });
       if (row) {
-        const emailChange = String(row.email || '').toLowerCase() !== ident.email.toLowerCase();
+        const emailChange = String(row.email || '').toLowerCase() !== String(ident.email || '').toLowerCase();
         const revenu = row.statut === STATUT_SUPPRIME;
         Object.assign(row, ident, { majLe: now });
         if (revenu) row.statut = row.completeLe ? STATUT_COMPLET : STATUT_ATTENTE;
         if (emailChange || revenu || !row.invitationEnvoyee) aInviter.push(row);
         row._dirty = true;
       } else {
-        row = Object.assign({ sid: s.sid, token: data.token, adherent: '', regime: '', statut: STATUT_ATTENTE, invitationEnvoyee: '', completeLe: '', majLe: now }, ident);
+        row = Object.assign({ sid: s.sid, token: data.token, statut: STATUT_ATTENTE, invitationEnvoyee: '', completeLe: '', majLe: now }, ident);
         row._new = true;
         t.rows.push(row);
         aInviter.push(row);
@@ -107,46 +103,47 @@ function inscrire_(data) {
   }
 
   if (isUpdate) historiser_(data);
-  emailReferent_(data);
+  emailReferent_(data, cfg);
   const envoyes = [];
-  aInviter.forEach(r => { if (emailInvitation_(r, data)) envoyes.push(r.sid); });
+  aInviter.forEach(r => { if (emailInvitation_(r, data, cfg)) envoyes.push(String(r.sid)); });
   if (envoyes.length) marquerInvitations_(envoyes);
   return { success: true, token: data.token, invitations: envoyes.length };
 }
 
-/* 2. Complément par le stagiaire (n° d'adhérent + régime) */
+/* 2. Le stagiaire vérifie sa fiche (G) et répond aux questions (H) */
 function completer_(data) {
   if (!data.sid) throw new Error("Lien incomplet");
-  const regimes = (data.params && data.params.regimes && data.params.regimes.length) ? data.params.regimes : REGIMES_DEFAUT;
-  const regime = String(data.regime || '');
-  if (regimes.indexOf(regime) < 0) return { success: false, error: "Régime alimentaire non reconnu" };
-  // Coordonnées vérifiées / corrigées par le stagiaire
-  const ident = {};
-  IDENT_STAG.forEach(k => { ident[k] = String(data[k] === undefined || data[k] === null ? '' : data[k]).trim(); });
-  if (!ident.nom || !ident.prenom || !ident.grade || !ident.tel) return { success: false, error: "Nom, prénom, grade et téléphone sont obligatoires" };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ident.email)) return { success: false, error: "Adresse email invalide" };
+  const cfg = cfg_config_(), parts = cfg_parties_(cfg);
+  const fiche = data.fiche || {}, compl = data.complement || {};
+  const val = (o, k) => String(o[k] === undefined || o[k] === null ? '' : o[k]).trim();
+  const ficheV = {}, complV = {};
+  parts.fiche.forEach(r => { ficheV[r.id] = val(fiche, r.id); });
+  parts.complement.forEach(r => { complV[r.id] = val(compl, r.id); });
+  const pb = controler_(parts.fiche, ficheV).concat(controler_(parts.complement, complV));
+  if (pb.length) return { success: false, error: pb.join(' ; ') };
+
   let row, corrections = [], ancienEmail = '';
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return { success: false, error: "Serveur occupé, merci de réessayer." };
   try {
     const st = feuilleStagiaires_(SpreadsheetApp.getActiveSpreadsheet());
     const t = lireTable_(st);
+    assurerColonnes_(st, t, Object.keys(ficheV).concat(Object.keys(complV)));
     row = t.rows.find(r => String(r.sid) === String(data.sid));
     if (!row) return { success: false, error: "Inscription introuvable" };
     if (row.statut === STATUT_SUPPRIME) return { success: false, error: "Cette inscription a été annulée par votre service de formation." };
     const now = maintenant_();
     ancienEmail = String(row.email || '');
-    IDENT_STAG.forEach(k => {
-      const avant = String(row[k] === undefined || row[k] === null ? '' : row[k]);
-      if (avant.trim() !== ident[k]) corrections.push({ k: k, l: LIBELLES_STAG[k], a: avant, v: ident[k] });
-      row[k] = ident[k];
+    parts.fiche.forEach(r => {
+      const avant = String(row[r.id] === undefined || row[r.id] === null ? '' : row[r.id]);
+      if (avant.trim() !== ficheV[r.id]) corrections.push({ k: r.id, l: r.short || r.q, a: avant, v: ficheV[r.id] });
+      row[r.id] = ficheV[r.id];
     });
     if (corrections.length) {
       const trace = now + ' : ' + corrections.map(c => c.l + ' « ' + (c.a || '-') + ' » → « ' + (c.v || '-') + ' »').join(' ; ');
       row.correctionsStagiaire = row.correctionsStagiaire ? row.correctionsStagiaire + '\n' + trace : trace;
     }
-    row.adherent = String(data.adherent || '').trim();
-    row.regime = regime;
+    Object.keys(complV).forEach(k => { row[k] = complV[k]; });
     row.statut = STATUT_COMPLET;
     row.completeLe = now;
     row.majLe = now;
@@ -156,22 +153,45 @@ function completer_(data) {
   } finally {
     lock.releaseLock();
   }
-  emailValidation_(row, data, corrections, ancienEmail);
+  emailValidation_(row, data, cfg, corrections, ancienEmail);
   return { success: true, corrections: corrections.length };
 }
 
+/* Contrôle serveur des réponses (obligatoires visibles, email, propositions) */
+function controler_(rows, v) {
+  const byId = {}; rows.forEach(r => { byId[r.id] = r; });
+  const visible = r => {
+    if (!r.condId) return true;
+    const cible = byId[r.condId];
+    if (cible && !visible(cible)) return false;
+    const att = String(r.condVal || '').trim().toLowerCase(), rep = String(v[r.condId] || '').toLowerCase();
+    return cible && cible.type === '8' ? rep.split(',').map(s => s.trim()).indexOf(att) >= 0 : rep.trim() === att;
+  };
+  const pb = [];
+  rows.forEach(r => {
+    if (!visible(r)) { v[r.id] = ''; return; }
+    const x = v[r.id], lab = r.short || r.q;
+    if (r.req && !x) pb.push(lab + ' : réponse obligatoire');
+    else if (r.type === '3' && x && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) pb.push(lab + ' : adresse email invalide');
+    else if ((r.type === '6' || r.type === '7') && x && r.options && r.options.length && !r.options.some(o => o.label === x)) pb.push(lab + ' : réponse non reconnue');
+  });
+  return pb;
+}
+
 /* ---------------------------------------------------------------------
-   Lecture : une inscription (?token=) ou un stagiaire (?s=)
+   Lecture : configuration (?action=config), inscription (?token=),
+   fiche d'un stagiaire (?s=) - jamais celles de ses collègues.
    --------------------------------------------------------------------- */
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.action === 'config') return cfg_reponseConfig();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (p.s) {
     const t = lireTable_(feuilleStagiaires_(ss));
     const r = t.rows.find(x => String(x.sid) === String(p.s));
     if (!r) return jsonOut_({ error: "Inscription introuvable. Vérifiez le lien reçu par email." });
     if (r.statut === STATUT_SUPPRIME) return jsonOut_({ error: "Cette inscription a été annulée par votre service de formation." });
-    return jsonOut_(publicStagiaire_(r));
+    return jsonOut_(publicStagiaire_(r, t.headers));
   }
   if (!p.token) return jsonOut_({ error: "Lien incomplet" });
   const ins = ss.getSheetByName(SHEET_INSCRIPTIONS);
@@ -181,14 +201,15 @@ function doGet(e) {
   if (!r) return jsonOut_({ error: "Inscription introuvable" });
   const inscription = {};
   ti.headers.forEach(h => { if (h) inscription[h] = r[h]; });
-  const stagiaires = lireTable_(feuilleStagiaires_(ss)).rows
+  const ts = lireTable_(feuilleStagiaires_(ss));
+  const stagiaires = ts.rows
     .filter(x => String(x.token) === String(p.token) && x.statut !== STATUT_SUPPRIME)
-    .map(publicStagiaire_);
+    .map(x => publicStagiaire_(x, ts.headers));
   return jsonOut_({ inscription: inscription, stagiaires: stagiaires });
 }
-function publicStagiaire_(r) {
+function publicStagiaire_(r, headers) {
   const o = {};
-  ['sid', 'companyName', 'nom', 'prenom', 'grade', 'etab', 'tel', 'email', 'adherent', 'regime', 'statut'].forEach(k => { o[k] = r[k] === undefined || r[k] === null ? '' : String(r[k]); });
+  headers.forEach(k => { if (k && COLS_INTERNES.indexOf(k) < 0) o[k] = r[k] === undefined || r[k] === null ? '' : String(r[k]); });
   return o;
 }
 
@@ -206,11 +227,18 @@ function feuille_(ss, nom, entetes) {
 }
 function feuilleStagiaires_(ss) {
   const sh = feuille_(ss, SHEET_STAGIAIRES, COLS_STAG);
-  // colonnes ajoutées dans une version ultérieure : créées si absentes
-  const h = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
-  const manque = COLS_STAG.filter(c => h.indexOf(c) < 0);
-  if (manque.length) sh.getRange(1, h.filter(String).length + 1, 1, manque.length).setValues([manque]).setFontWeight('bold');
+  const t = { headers: sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String) };
+  assurerColonnes_(sh, t, COLS_STAG);
   return sh;
+}
+/* Ajoute en fin de ligne 1 les colonnes absentes (nouvelle question = nouvelle colonne) */
+function assurerColonnes_(sh, t, cles) {
+  const h = t.headers.filter(String);
+  const manque = cles.filter((c, i) => c && h.indexOf(c) < 0 && cles.indexOf(c) === i);
+  if (!manque.length) return;
+  if (sh.getMaxColumns() < h.length + manque.length) sh.insertColumnsAfter(sh.getMaxColumns(), h.length + manque.length - sh.getMaxColumns());
+  sh.getRange(1, h.length + 1, 1, manque.length).setValues([manque]).setFontWeight('bold').setBackground('#0a4c6a').setFontColor('#ffffff');
+  t.headers = h.concat(manque);
 }
 function lireTable_(sh) {
   const lastCol = Math.max(sh.getLastColumn(), 1), lastRow = sh.getLastRow();
@@ -223,7 +251,7 @@ function lireTable_(sh) {
   });
   return { headers: headers, rows: rows };
 }
-/* Réécrit les lignes modifiées / ajoutées (les autres colonnes, ajoutées à la main, sont conservées) */
+/* Réécrit les lignes modifiées / ajoutées */
 function ecrireTable_(sh, t) {
   t.rows.forEach(r => {
     if (!r._dirty && !r._new) return;
@@ -235,10 +263,7 @@ function ecrireTable_(sh, t) {
     r._row = rowIndex; r._new = false; r._dirty = false;
   });
 }
-function valeurTexte_(v) {
-  if (v === undefined || v === null) return '';
-  return String(v);
-}
+function valeurTexte_(v) { return v === undefined || v === null ? '' : String(v); }
 
 /* Feuille « Inscriptions » : une colonne par champ (nouvelle clé = nouvelle colonne) */
 function ecrireLigne_(sheet, cle, data, isUpdate) {
@@ -314,25 +339,25 @@ function historiser_(data) {
 }
 
 /* ---------------------------------------------------------------------
-   Emails
+   Emails (adresses et textes : feuille Paramètres)
    --------------------------------------------------------------------- */
 const esc_ = s => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmt_ = n => { const neg = n < 0; const p = Math.abs(Math.round(n * 100) / 100).toFixed(2).split('.'); return (neg ? '- ' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + p[1] + ' € TTC'; };
-function params_(data) {
-  return Object.assign({ titre: 'AAMB', nomEvenement: 'AAMB - Journées Techniques Biomédicales', lieuDates: '', emailContact: EMAIL_CONTACT_DEFAUT }, (data && data.params) || {});
+/* Paramètres de la feuille (prioritaires), complétés par ceux envoyés par le site */
+function params_(cfg, data) { return Object.assign({}, (data && data.params) || {}, (cfg && cfg.params) || {}); }
+function emailCopie_(P) {
+  return String(P.emailCopie || '').split(/[,;\s]+/).map(s => s.trim()).filter(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)).join(',');
 }
 function baseUrl_(data) {
   let u = String((data && data.formUrl) || FORM_URL_DEFAUT);
   if (!/^https:\/\//.test(u)) u = FORM_URL_DEFAUT;
   return u.replace(/[^/]*$/, '');
 }
-function logoUrl_(data) { return baseUrl_(data) + 'logo-aamb.png'; }
 
-/* Gabarit commun (même charte que les emails partenaires) */
-function gabarit_(data, titre, sousTitre, contenu) {
-  const P = params_(data), contact = P.emailContact;
+function gabarit_(data, P, titre, sousTitre, contenu) {
+  const contact = P.emailContact;
   return '<div style="font-family:Arial,sans-serif;max-width:800px;margin:0 auto;background:#f2f5f7;padding:20px;">' +
-    '<div style="text-align:center;margin-bottom:16px;"><img src="' + logoUrl_(data) + '" alt="AAMB" style="max-width:150px;height:auto;"></div>' +
+    '<div style="text-align:center;margin-bottom:16px;"><img src="' + baseUrl_(data) + 'logo-aamb.png" alt="AAMB" style="max-width:150px;height:auto;"></div>' +
     '<div style="background:#0a4c6a;padding:28px;border-radius:10px 10px 0 0;text-align:center;">' +
       '<h1 style="color:#fff;margin:0;font-size:24px;">' + titre + '</h1>' +
       '<p style="color:rgba(255,255,255,.9);margin:10px 0 0;font-size:15px;">' + sousTitre + '</p>' +
@@ -361,31 +386,26 @@ function ligne_(label, valeur, change, avant) {
 }
 const table_ = rows => '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">' + rows + '</table>';
 
-/* a) Récapitulatif + convention PDF au référent du service de formation */
-function emailReferent_(data) {
+/* a) Récapitulatif + convention PDF au référent du service de formation (AAMB en copie) */
+function emailReferent_(data, cfg) {
   try {
     const to = String(data.billingContactEmail || '').trim();
     if (!to) return;
-    const P = params_(data), isUpdate = data.mode === 'update';
+    const P = params_(cfg, data), isUpdate = data.mode === 'update';
+    const retour = P.adresseRetourConvention || P.emailContact;
     const editLink = baseUrl_(data) + '?token=' + encodeURIComponent(data.token);
     const recap = Array.isArray(data.recap) ? data.recap : [];
     const stags = Array.isArray(data.recapStagiaires) ? data.recapStagiaires : [];
     const nbCorr = recap.filter(r => r.c).length + stags.filter(s => s.etat).length;
-
     const etab = table_(recap.map(r => ligne_(r.l, r.v, r.c, r.a)).join(''));
-    const th = 'style="background:#0a4c6a;color:#fff;padding:8px;text-align:left;font-size:13px;"';
-    const td = 'padding:8px;font-size:13px;border-bottom:1px solid #eee;vertical-align:top;';
-    const lignes = stags.map((s, i) => {
-      const bg = s.etat ? 'background:#fff3b0;' : '';
-      const barre = s.etat === 'retiré' ? 'text-decoration:line-through;' : '';
-      const etat = s.etat ? '<br><span style="font-size:12px;color:#7a5b00;">' + (s.etat === 'ajouté' ? '➕ nouveau' : s.etat === 'retiré' ? '➖ retiré' : '✏️ modifié') + '</span>' : '';
-      return '<tr><td style="' + td + bg + '">' + (s.etat === 'retiré' ? '-' : i + 1) + '</td>' +
-        '<td style="' + td + bg + barre + 'font-weight:600;color:#0a4c6a;">' + esc_(s.n) + etat + '</td>' +
-        '<td style="' + td + bg + barre + '">' + esc_(s.g) + (s.e ? '<br><span style="color:#777;font-size:12px;">' + esc_(s.e) + '</span>' : '') + '</td>' +
-        '<td style="' + td + bg + barre + '">' + esc_(s.m) + '<br><span style="color:#777;font-size:12px;">' + esc_(s.t) + '</span></td></tr>';
+    const cartes = stags.map((s, i) => {
+      const bg = s.etat ? '#fff3b0' : '#ffffff';
+      const barre = s.etat === 'retiré' ? 'text-decoration:line-through;color:#888;' : '';
+      const etat = s.etat ? ' <span style="font-size:12px;color:#7a5b00;font-weight:normal;">' + (s.etat === 'ajouté' ? '➕ nouveau' : s.etat === 'retiré' ? '➖ retiré' : '✏️ modifié') + '</span>' : '';
+      const champs = (s.champs || []).map(c => '<tr><td style="padding:3px 8px 3px 0;color:#666;font-size:13px;width:38%;' + barre + '">' + esc_(c.l) + '</td><td style="padding:3px 0;font-size:13px;color:#23313a;' + barre + '">' + esc_(c.v) + '</td></tr>').join('');
+      return '<div style="background:' + bg + ';border:1px solid #e2e8ec;border-left:4px solid #0a4c6a;border-radius:6px;padding:10px 12px;margin-bottom:8px;">' +
+        '<div style="font-weight:bold;color:#0a4c6a;font-size:14px;margin-bottom:4px;">' + (s.etat === 'retiré' ? '' : 'Stagiaire ' + (i + 1)) + etat + '</div>' + table_(champs) + '</div>';
     }).join('');
-    const tStag = '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;"><tr><th ' + th + '>#</th><th ' + th + '>Nom / Prénom</th><th ' + th + '>Grade / Établissement</th><th ' + th + '>Contact</th></tr>' + lignes + '</table>';
-
     const bandeau = isUpdate
       ? '<div style="background:#fff8d6;border:2px solid #f5c400;border-radius:10px;padding:18px;margin:0 0 22px 0;color:#5d4a00;font-size:15px;"><strong>✏️ Votre inscription a été modifiée.</strong><br>' +
         (nbCorr ? nbCorr + ' correction' + (nbCorr > 1 ? 's' : '') + ' (surlignée' + (nbCorr > 1 ? 's' : '') + ' en jaune ci-dessous).' : 'Aucune correction détectée.') + ' La convention jointe est la version complète mise à jour.</div>'
@@ -394,83 +414,92 @@ function emailReferent_(data) {
       '<div style="background:#fdecea;border:3px solid #c0392b;border-radius:10px;padding:18px;margin:0 0 22px 0;text-align:center;">' +
         '<p style="color:#c0392b;font-size:19px;font-weight:bold;margin:0 0 10px;">⚠️ INSCRIPTION NON DÉFINITIVE</p>' +
         '<p style="color:#c0392b;font-size:16px;font-weight:bold;margin:0;line-height:1.5;">Pour valider définitivement l\'inscription, retournez-nous la<br><strong>CONVENTION DE FORMATION PDF CI-JOINTE' + (isUpdate ? ' (VERSION MISE À JOUR)' : '') + ', SIGNÉE ET CACHETÉE</strong>, à l\'adresse :<br>' +
-        '<a href="mailto:' + esc_(P.emailContact) + '" style="color:#c0392b;font-size:18px;">' + esc_(P.emailContact) + '</a></p></div>' +
-      '<div style="background:#eaf5e6;border-left:4px solid #4a8b38;border-radius:8px;padding:14px 16px;margin:0 0 22px 0;color:#2c5520;font-size:14px;">📧 <strong>Chaque stagiaire reçoit un email</strong> confirmant son inscription par votre service, avec un lien pour compléter lui-même son <strong>numéro d\'adhérent</strong> et son <strong>régime alimentaire</strong>. Vous n\'avez rien à faire de plus.</div>' +
+        '<a href="mailto:' + esc_(retour) + '" style="color:#c0392b;font-size:18px;">' + esc_(retour) + '</a></p></div>' +
+      '<div style="background:#eaf5e6;border-left:4px solid #4a8b38;border-radius:8px;padding:14px 16px;margin:0 0 22px 0;color:#2c5520;font-size:14px;">📧 <strong>Chaque stagiaire reçoit un email</strong> confirmant son inscription par votre service, avec un lien personnel pour vérifier ses coordonnées et compléter ses informations. Vous n\'avez rien à faire de plus.</div>' +
       bouton_(editLink, '✏️ Modifier mon inscription', 'Ajouter, modifier ou retirer un stagiaire ?') +
       section_('Établissement &amp; Facturation', etab) +
-      section_('Stagiaires (' + (Number(data.nbStagiaires) || 0) + ')', tStag) +
+      section_('Stagiaires (' + (Number(data.nbStagiaires) || 0) + ')', cartes) +
       '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;background:#0a4c6a;border-radius:8px;margin-top:22px;"><tr>' +
         '<td style="padding:18px 20px;color:#fff;font-size:17px;font-weight:600;">MONTANT TOTAL TTC<br><span style="font-size:13px;font-weight:normal;">' + (Number(data.nbStagiaires) || 0) + ' × ' + fmt_(Number(data.unitPrice) || 0) + '</span></td>' +
         '<td style="padding:18px 20px;color:#fff;font-size:24px;font-weight:bold;text-align:right;">' + fmt_(Number(data.totalAmount) || 0) + '</td></tr></table>';
-    const html = gabarit_(data, isUpdate ? '✏️ Inscription stagiaires modifiée' : '✓ Inscription stagiaires enregistrée', esc_(P.titre) + ' — ' + esc_(data.companyName || ''), contenu);
-
+    const html = gabarit_(data, P, isUpdate ? '✏️ Inscription stagiaires modifiée' : '✓ Inscription stagiaires enregistrée', esc_(P.titre) + ' — ' + esc_(data.companyName || ''), contenu);
     const attachments = [];
     if (data.pdfBase64 && data.pdfBase64.length < 15000000) {
       try { attachments.push(base64ToBlob_(data.pdfBase64, 'application/pdf', data.pdfFileName || 'Convention_formation.pdf')); } catch (err) { Logger.log('PDF : ' + err); }
     }
     const opts = { to: to, replyTo: P.emailContact, subject: (isUpdate ? 'AAMB - Inscription STAGIAIRES modifiée - ' : 'AAMB - Inscription STAGIAIRES enregistrée - ') + (data.companyName || ''), htmlBody: html, attachments: attachments, name: P.titre || 'AAMB' };
-    if (EMAIL_COPIE) opts.cc = EMAIL_COPIE;
+    const cc = emailCopie_(P); if (cc) opts.cc = cc;
     MailApp.sendEmail(opts);
   } catch (err) {
     Logger.log('❌ Email référent : ' + err);
-    alerte_('Email au référent non envoyé', data, err);
+    alerte_('Email au référent non envoyé', data, cfg, err);
   }
 }
 
+/* Lignes « fiche » d'un stagiaire pour les emails */
+function lignesFiche_(parts, row, corrections) {
+  const corr = corrections || [];
+  return parts.fiche.filter(r => row[r.id] || corr.some(c => c.k === r.id))
+    .map(r => { const c = corr.find(x => x.k === r.id); return ligne_(r.short || r.q, row[r.id], !!c, c ? c.a : ''); }).join('');
+}
+
 /* b) Email au stagiaire : inscription confirmée + lien pour compléter */
-function emailInvitation_(row, data) {
+function emailInvitation_(row, data, cfg) {
   try {
     const to = String(row.email || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return false;
-    const P = params_(data);
+    const P = params_(cfg, data), parts = cfg_parties_(cfg);
     const lien = baseUrl_(data) + 'complement.html?s=' + encodeURIComponent(row.sid);
+    const questions = parts.complement.map(r => '<strong>' + esc_(r.short || r.q) + '</strong>').join(', ');
     const contenu =
       '<p style="font-size:16px;color:#23313a;margin:0 0 14px;">Bonjour <strong>' + esc_(row.prenom) + ' ' + esc_(row.nom) + '</strong>,</p>' +
       '<p style="font-size:15px;color:#23313a;line-height:1.6;margin:0 0 18px;">Votre service de formation <strong>(' + esc_(data.companyName || row.companyName) + ')</strong> vous a inscrit(e) aux <strong>' + esc_(P.nomEvenement) + '</strong>' + (P.lieuDates ? ', ' + esc_(P.lieuDates) : '') + '.</p>' +
-      '<div style="background:#fff8e1;border:1px solid #f5d76e;border-radius:8px;padding:14px 16px;margin:0 0 22px 0;color:#6d5200;font-size:15px;">📝 Merci de <strong>compléter vos informations</strong> en 1 minute : votre <strong>numéro d\'adhérent</strong> AAMB (si vous êtes adhérent) et votre <strong>régime alimentaire</strong>.</div>' +
+      '<div style="background:#fff8e1;border:1px solid #f5d76e;border-radius:8px;padding:14px 16px;margin:0 0 22px 0;color:#6d5200;font-size:15px;">📝 Merci de <strong>vérifier vos coordonnées</strong>' + (questions ? ' et de compléter : ' + questions : '') + '. Cela prend une minute.</div>' +
       bouton_(lien, '📝 Compléter mes informations', '') +
-      section_('Votre inscription', table_(ligne_('Nom', row.nom) + ligne_('Prénom', row.prenom) + ligne_('Grade / Fonction', row.grade) +
-        ligne_('Établissement', [data.companyName || row.companyName, row.etab].filter(String).join(' — ')) + ligne_('Inscrit(e) par', data.billingContactName || ''))) +
-      '<p style="font-size:13px;color:#666;">Une information erronée ? Prévenez votre service de formation. Ce lien vous est personnel : vous pourrez l\'utiliser à nouveau pour modifier vos réponses.</p>';
+      section_('Votre inscription', table_(lignesFiche_(parts, row) + ligne_('Inscrit(e) par', data.companyName || row.companyName) + (data.billingContactName ? ligne_('Référent', data.billingContactName) : ''))) +
+      '<p style="font-size:13px;color:#666;">Ce lien vous est personnel : vous seul(e) y voyez vos informations, et vous pourrez l\'utiliser à nouveau pour modifier vos réponses.</p>';
     MailApp.sendEmail({ to: to, replyTo: P.emailContact, name: P.titre || 'AAMB', subject: 'AAMB - Votre inscription aux JTB : informations à compléter',
-      htmlBody: gabarit_(data, '✓ Vous êtes inscrit(e) !', esc_(P.titre), contenu) });
+      htmlBody: gabarit_(data, P, '✓ Vous êtes inscrit(e) !', esc_(P.titre), contenu) });
     return true;
   } catch (err) {
     Logger.log('❌ Email invitation ' + row.email + ' : ' + err);
-    alerte_('Email au stagiaire ' + (row.email || '') + ' non envoyé', data, err);
+    alerte_('Email au stagiaire ' + (row.email || '') + ' non envoyé', data, cfg, err);
     return false;
   }
 }
 
 /* c) Email de validation après complément */
-function emailValidation_(row, data, corrections, ancienEmail) {
+function emailValidation_(row, data, cfg, corrections, ancienEmail) {
   try {
     const to = String(row.email || '').trim();
     if (!to) return;
-    const P = params_(data);
-    const corr = corrections || [];
+    const P = params_(cfg, data), parts = cfg_parties_(cfg), corr = corrections || [];
     const lien = baseUrl_(data) + 'complement.html?s=' + encodeURIComponent(row.sid);
+    const reponses = parts.complement.map(r => ligne_(r.short || r.q, row[r.id] || (r.id === 'adherent' ? 'Non adhérent' : '-'))).join('');
     const contenu =
       '<p style="font-size:16px;color:#23313a;margin:0 0 14px;">Bonjour <strong>' + esc_(row.prenom) + ' ' + esc_(row.nom) + '</strong>,</p>' +
       '<p style="font-size:15px;color:#23313a;line-height:1.6;margin:0 0 18px;">Merci ! Vos informations ont bien été ajoutées à votre inscription aux <strong>' + esc_(P.nomEvenement) + '</strong>' + (P.lieuDates ? ', ' + esc_(P.lieuDates) : '') + '.</p>' +
       (corr.length ? '<div style="background:#fff8d6;border:1px solid #f5d76e;border-radius:8px;padding:12px 16px;margin:0 0 18px 0;color:#5d4a00;font-size:14px;">✏️ ' + corr.length + ' correction' + (corr.length > 1 ? 's' : '') + ' de vos coordonnées (surlignée' + (corr.length > 1 ? 's' : '') + ' en jaune).</div>' : '') +
-      section_('Récapitulatif', table_(
-        IDENT_STAG.map(k => { const c = corr.find(x => x.k === k); return ligne_(LIBELLES_STAG[k], row[k], !!c, c ? c.a : ''); }).join('') +
-        ligne_('Inscrit(e) par', row.companyName) +
-        ligne_("N° d'adhérent", row.adherent || 'Non adhérent') + ligne_('Régime alimentaire', row.regime))) +
+      section_('Récapitulatif', table_(lignesFiche_(parts, row, corr) + ligne_('Inscrit(e) par', row.companyName) + reponses)) +
       bouton_(lien, '✏️ Modifier mes informations', 'Une erreur ?');
     const opts = { to: to, replyTo: P.emailContact, name: P.titre || 'AAMB', subject: 'AAMB - Inscription JTB : vos informations sont validées',
-      htmlBody: gabarit_(data, '✓ Informations validées', esc_(P.titre), contenu) };
+      htmlBody: gabarit_(data, P, '✓ Informations validées', esc_(P.titre), contenu) };
+    const cc = [];
     // email changé : l'ancienne adresse est mise en copie pour information
-    if (ancienEmail && ancienEmail.trim().toLowerCase() !== to.toLowerCase() && /@/.test(ancienEmail)) opts.cc = ancienEmail.trim();
+    if (ancienEmail && ancienEmail.trim().toLowerCase() !== to.toLowerCase() && /@/.test(ancienEmail)) cc.push(ancienEmail.trim());
+    if (/^oui$/i.test(String(P.copieValidationStagiaire || '').trim())) { const c = emailCopie_(P); if (c) cc.push(c); }
+    if (cc.length) opts.cc = cc.join(',');
     MailApp.sendEmail(opts);
   } catch (err) {
     Logger.log('❌ Email validation : ' + err);
   }
 }
 
-function alerte_(quoi, data, err) {
-  try { if (EMAIL_COPIE) MailApp.sendEmail(EMAIL_COPIE, '⚠️ AAMB stagiaires : ' + quoi, 'Inscription ' + ((data && data.companyName) || '') + ' (' + ((data && data.token) || '') + ') enregistrée, mais : ' + err); } catch (x) { /* ignore */ }
+function alerte_(quoi, data, cfg, err) {
+  try {
+    const cc = emailCopie_(params_(cfg, data));
+    if (cc) MailApp.sendEmail(cc, '⚠️ AAMB stagiaires : ' + quoi, 'Inscription ' + ((data && data.companyName) || '') + ' (' + ((data && data.token) || '') + ') enregistrée, mais : ' + err);
+  } catch (x) { /* ignore */ }
 }
 function base64ToBlob_(b64, type, name) {
   const s = b64.indexOf(',') >= 0 ? b64.split(',')[1] : b64;
@@ -482,6 +511,7 @@ function base64ToBlob_(b64, type, name) {
    --------------------------------------------------------------------- */
 function relancerStagiairesEnAttente() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const cfg = cfg_config_();
   const ins = ss.getSheetByName(SHEET_INSCRIPTIONS);
   const parToken = {};
   if (ins) lireTable_(ins).rows.forEach(r => { parToken[String(r.token)] = r; });
@@ -489,14 +519,16 @@ function relancerStagiairesEnAttente() {
   const sids = [];
   t.rows.filter(r => r.statut === STATUT_ATTENTE).forEach(r => {
     const i = parToken[String(r.token)] || {};
-    let params = {}; try { params = JSON.parse(i.paramsJson || '{}'); } catch (e) { params = {}; }
-    const data = { companyName: i.companyName || r.companyName, billingContactName: i.billingContactName || '', formUrl: i.formUrl || FORM_URL_DEFAUT, params: params };
-    if (emailInvitation_(r, data)) sids.push(String(r.sid));
+    const data = { companyName: i.companyName || r.companyName, billingContactName: i.billingContactName || '', formUrl: i.formUrl || FORM_URL_DEFAUT };
+    if (emailInvitation_(r, data, cfg)) sids.push(String(r.sid));
   });
   if (sids.length) marquerInvitations_(sids);
   SpreadsheetApp.getUi().alert(sids.length + ' email(s) de relance envoyé(s).');
 }
 
 function testEnvoiMail() {
-  MailApp.sendEmail(EMAIL_COPIE || EMAIL_CONTACT_DEFAUT, "Test autorisation AAMB stagiaires", "✅ L'autorisation MailApp fonctionne.");
+  const P = cfg_config_().params;
+  const to = emailCopie_(P) || P.emailContact;
+  MailApp.sendEmail(to, "Test autorisation AAMB stagiaires", "✅ L'envoi d'email fonctionne. Les copies des inscriptions arrivent à : " + to);
+  SpreadsheetApp.getActiveSpreadsheet().toast('Email de test envoyé à ' + to, 'AAMB Stagiaires', 5);
 }
