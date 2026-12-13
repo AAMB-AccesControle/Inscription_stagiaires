@@ -1,5 +1,5 @@
 /* =====================================================================
-   AAMB - Inscription des stagiaires par le service de formation  (v2.2)
+   AAMB - Inscription des stagiaires par le service de formation  (v2.3)
    Les étapes et les questions viennent de la feuille « Configuration »
    (tout sauf la partie H, réservée à la page du stagiaire).
    ===================================================================== */
@@ -13,11 +13,15 @@ const recapIndex = () => S.parts.steps.length;
 const stagiaireStep = () => S.parts.steps.findIndex(s => s.blocks.some(b => b.kind === 'G'));
 
 /* ---------- tarif ---------- */
-function unitPrice() {
+/* Tarif à une date donnée (réduit avant la date limite). Chaque stagiaire garde
+   le tarif du jour où il a été inscrit ; un stagiaire ajouté plus tard paie le
+   tarif en vigueur le jour de son ajout. */
+function priceAt(d) {
   const limite = parseDate(P().dateLimite);
-  const ref = S.inscriptionDate || new Date();
-  return limite && ref >= limite ? parseAmount(P().prixApres) : parseAmount(P().prixAvant);
+  return limite && (d || new Date()) >= limite ? parseAmount(P().prixApres) : parseAmount(P().prixAvant);
 }
+const unitPrice = () => priceAt(new Date());
+const sumPrix = list => list.reduce((t, s) => t + (Number(s.prix) || 0), 0);
 function priceInfoHtml() {
   const p = P(), limite = parseDate(p.dateLimite);
   const sans = v => formatPrice(parseAmount(v)).replace(' TTC', '');
@@ -88,6 +92,7 @@ function addStagiaire(data) {
   const g = document.createElement('div');
   g.className = 'person-group';
   g.dataset.sid = d.sid || generateToken();
+  if (d.prix !== undefined && d.prix !== '') g.dataset.prix = String(parseAmount(d.prix));
   g._extra = { statut: d.statut || '' };
   S.parts.complement.forEach(r => { g._extra[r.id] = d[r.id] || ''; });
   const pill = d.statut ? (/compl/i.test(d.statut)
@@ -111,7 +116,7 @@ function removeStagiaire(btn) {
 }
 function readStagiaires() {
   return $$('#stagiaires .person-group').filter(groupFilled).map(g => {
-    const s = Object.assign({ sid: g.dataset.sid }, F.read(g, S.parts.fiche));
+    const s = Object.assign({ sid: g.dataset.sid, prix: g.dataset.prix ? Number(g.dataset.prix) : unitPrice() }, F.read(g, S.parts.fiche));
     if (s.nom) s.nom = s.nom.toUpperCase();
     return Object.assign(s, { _extra: g._extra || {} });
   });
@@ -126,7 +131,7 @@ function visibility() {
 }
 function refresh() {
   visibility();
-  const n = readStagiaires().length, total = n * unitPrice();
+  const st = readStagiaires(), n = st.length, total = sumPrix(st);
   $('#liveTotalValue').textContent = n + ' stagiaire' + (n > 1 ? 's' : '') + ' — ' + formatPrice(total);
   $('#liveTotal').hidden = n === 0;
 }
@@ -194,24 +199,24 @@ function complementSummary(x) {
 
 function fillRecap() {
   const values = readValues(), stags = readStagiaires();
-  const pu = unitPrice(), total = stags.length * pu;
+  const pu = unitPrice(), total = sumPrix(stags);
   const d = computeDiff(values, stags), cols = ficheCols(), edit = !!S.original;
   let html = '<div class="recap-section"><h3>' + esc(stripEmoji(S.parts.steps[0] ? S.parts.steps[0].title : 'Établissement')) + '</h3>';
   d.fields.forEach(f => {
     if (!f.value && !f.changed) return;
     html += `<div class="recap-item${f.changed ? ' changed' : ''}"><span class="recap-label">${esc(f.label)}</span><span class="recap-value">${esc(f.value || '-')}${f.changed ? `<span class="recap-before">Avant : ${esc(f.before || '-')}</span>` : ''}</span><span></span></div>`;
   });
-  html += `</div><div class="recap-section"><h3>Stagiaires (${stags.length})</h3><div class="table-scroll"><table class="recap-table"><thead><tr><th>#</th>${cols.map(r => `<th>${esc(labelOf(r))}</th>`).join('')}${edit ? '<th>Complété par le stagiaire</th>' : ''}</tr></thead><tbody>`;
+  html += `</div><div class="recap-section"><h3>Stagiaires (${stags.length})</h3><div class="table-scroll"><table class="recap-table"><thead><tr><th>#</th>${cols.map(r => `<th>${esc(labelOf(r))}</th>`).join('')}${edit ? '<th>Complété par le stagiaire</th>' : ''}<th>Montant</th></tr></thead><tbody>`;
   d.list.forEach((s, i) => {
     const etat = s.etat ? `<div class="muted">${s.etat === 'ajouté' ? '➕ nouveau' : '✏️ modifié'}</div>` : '';
     const extra = edit ? `<td>${complementSummary(s._extra) || '<span class="muted">' + (s.etat === 'ajouté' ? 'email envoyé à la validation' : 'en attente') + '</span>'}</td>` : '';
-    html += `<tr class="${s.etat ? 'changed' : ''}"><td>${i + 1}${etat}</td>${cols.map(r => `<td>${esc(s[r.id] || '-')}</td>`).join('')}${extra}</tr>`;
+    html += `<tr class="${s.etat ? 'changed' : ''}"><td>${i + 1}${etat}</td>${cols.map(r => `<td>${esc(s[r.id] || '-')}</td>`).join('')}${extra}<td class="amount">${esc(formatPrice(s.prix))}</td></tr>`;
   });
   d.removed.forEach(s => {
-    html += `<tr class="changed"><td>➖<div class="muted">retiré</div></td>${cols.map(r => `<td><s>${esc(s[r.id] || '')}</s></td>`).join('')}${edit ? '<td></td>' : ''}</tr>`;
+    html += `<tr class="changed"><td>➖<div class="muted">retiré</div></td>${cols.map(r => `<td><s>${esc(s[r.id] || '')}</s></td>`).join('')}${edit ? '<td></td>' : ''}<td class="amount"><s>${esc(formatPrice(s.prix))}</s></td></tr>`;
   });
   html += '</tbody></table></div>';
-  html += `<div class="recap-item"><span class="recap-label">Tarif unitaire</span><span class="recap-value">${esc(formatPrice(pu))} par stagiaire</span><span class="recap-amount">${esc(formatPrice(total))}</span></div>`;
+  html += `<div class="recap-item"><span class="recap-label">Frais de formation</span><span class="recap-value">${stags.length} stagiaire${stags.length > 1 ? 's' : ''}</span><span class="recap-amount">${esc(formatPrice(total))}</span></div>`;
   if (P().inclus) html += `<p class="help">${esc(P().inclus)}</p>`;
   html += '</div>';
   $('#recapBody').innerHTML = html;
@@ -222,11 +227,11 @@ function fillRecap() {
     const banner = $('#editBanner'), delta = $('#recapDelta');
     banner.hidden = false;
     banner.innerHTML = nbChanges
-      ? `✏️ <strong>Mode modification</strong> : ${nbChanges} correction${nbChanges > 1 ? 's' : ''} surlignée${nbChanges > 1 ? 's' : ''} en jaune. Les nouveaux stagiaires (ou ceux dont l'email change) recevront leur email d'inscription ; les informations déjà complétées par les stagiaires sont conservées.`
+      ? `✏️ <strong>Mode modification</strong> : ${nbChanges} correction${nbChanges > 1 ? 's' : ''} surlignée${nbChanges > 1 ? 's' : ''} en jaune. À la validation, vous recevrez <strong>deux bons de commande</strong> : le rectificatif (modifications seules, à facturer en plus ou à déduire) et le complet mis à jour. Les nouveaux stagiaires (ou ceux dont l'email change) recevront leur email d'inscription ; les informations déjà complétées par les stagiaires sont conservées.`
       : '✏️ <strong>Mode modification</strong> : aucune correction pour l\'instant.';
-    const ecart = total - S.original.stagiaires.length * pu;
+    const avant = sumPrix(S.original.stagiaires), ecart = total - avant;
     delta.hidden = !ecart;
-    delta.textContent = ecart ? `Montant précédent : ${formatPrice(S.original.stagiaires.length * pu)}  •  Écart : ${ecart > 0 ? '+ ' : ''}${formatPrice(ecart)}` : '';
+    delta.textContent = ecart ? `Montant précédent : ${formatPrice(avant)}  •  Écart : ${ecart > 0 ? '+ ' : ''}${formatPrice(ecart)}` : '';
   }
   return { values, stags, pu, total, d, nbChanges };
 }
@@ -249,27 +254,41 @@ async function submitForm() {
       timestamp: now.toISOString(), dateInscription: (S.inscriptionDate || now).toISOString(),
       nbStagiaires: r.stags.length, unitPrice: r.pu, totalAmount: r.total, appVersion: APP_VERSION,
       formUrl: siteBaseUrl(), configVersion: S.cfg.version, params: emailParams(P()),
-      stagiaires: r.stags.map(s => { const o = { sid: s.sid }; cols.forEach(c => { o[c.id] = s[c.id] || ''; }); return o; })
+      stagiaires: r.stags.map(s => { const o = { sid: s.sid, prix: s.prix }; cols.forEach(c => { o[c.id] = s[c.id] || ''; }); return o; })
     });
     data.recap = r.d.fields.filter(f => f.value || f.changed).map(f => ({ l: f.label, v: f.value, c: f.changed, a: f.before }));
     const champs = s => cols.filter(c => s[c.id]).map(c => ({ l: labelOf(c), v: s[c.id] }));
-    data.recapStagiaires = r.d.list.map(s => ({ etat: s.etat, champs: champs(s) })).concat(r.d.removed.map(s => ({ etat: 'retiré', champs: champs(s) })));
+    data.recapStagiaires = r.d.list.map(s => ({ etat: s.etat, prix: s.prix, champs: champs(s) })).concat(r.d.removed.map(s => ({ etat: 'retiré', prix: s.prix, champs: champs(s) })));
     if (S.original) {
-      data.montantPrecedent = S.original.stagiaires.length * r.pu;
+      data.montantPrecedent = sumPrix(S.original.stagiaires);
       const nomDe = s => [s.nom, s.prenom].filter(Boolean).join(' ');
       data.corrections = r.d.fields.filter(f => f.changed).map(f => f.label + ' : ' + (f.before || '-') + ' → ' + (f.value || '-'))
         .concat(r.d.list.filter(s => s.etat).map(s => 'Stagiaire ' + s.etat + ' : ' + nomDe(s)))
         .concat(r.d.removed.map(s => 'Stagiaire retiré : ' + nomDe(s))).join('\n');
     }
+    const pdfParams = Object.assign({}, P(), { mentionPreinscription: String(P().mentionPreinscription || '').replace(/\{adresse\}/g, P().adresseRetourConvention || P().emailContact) });
+    const pdfCtx = {
+      params: pdfParams, ref: token, date: now, unitPrice: r.pu, total: r.total,
+      etabItems: r.d.fields.filter(f => f.bc && f.value).map(f => [f.label, f.value]),
+      colonnes: cols.filter(c => c.bc).map(c => ({ t: labelOf(c), k: c.id, type: c.type })),
+      stagiaires: r.stags
+    };
     try {
-      data.pdfBase64 = await window.BonCommande.generer({
-        params: Object.assign({}, P(), { mentionPreinscription: String(P().mentionPreinscription || '').replace(/\{adresse\}/g, P().adresseRetourConvention || P().emailContact) }), ref: token, date: now, unitPrice: r.pu, total: r.total,
-        etabItems: r.d.fields.filter(f => f.bc && f.value).map(f => [f.label, f.value]),
-        colonnes: cols.filter(c => c.bc).map(c => ({ t: labelOf(c), k: c.id, type: c.type })),
-        stagiaires: r.stags
-      });
+      data.pdfBase64 = await window.BonCommande.generer(pdfCtx);
       data.pdfFileName = 'Bon_de_commande_stagiaires_' + fileSafe(r.values.companyName) + '.pdf';
     } catch (e) { console.error('PDF', e); }
+    if (S.original && r.nbChanges) {
+      try {
+        data.pdfCorrectionBase64 = await window.BonCommande.rectificatif(Object.assign({}, pdfCtx, {
+          oldTotal: sumPrix(S.original.stagiaires),
+          etabChanges: r.d.fields.filter(f => f.changed).map(f => ({ l: f.label, a: f.before, v: f.value })),
+          ajoutes: r.d.list.filter(s => s.etat === 'ajouté'),
+          modifies: r.d.list.filter(s => s.etat === 'modifié').map(s => ({ s, avant: S.original.stagiaires.find(o => o.sid === s.sid) })),
+          retires: r.d.removed
+        }));
+        data.pdfCorrectionFileName = 'Bon_de_commande_rectificatif_' + fileSafe(r.values.companyName) + '.pdf';
+      } catch (e) { console.error('PDF rectificatif', e); }
+    }
     btn.textContent = 'Envoi en cours...';
     await sendToScript(data);
     storageDel(DRAFT_KEY);
@@ -277,7 +296,7 @@ async function submitForm() {
     $('#stepper').hidden = true; $('.progress-bar').hidden = true; $('#liveTotal').hidden = true;
     $('#successMessage').hidden = false;
     $('#successMessage p.detail').textContent = (S.original
-      ? 'Vos modifications ont été enregistrées. Vous allez recevoir par email le récapitulatif et le bon de commande mis à jour.'
+      ? 'Vos modifications ont été enregistrées. Vous allez recevoir par email le bon de commande rectificatif (modifications seules) et le bon de commande complet mis à jour.'
       : 'Votre PRÉ-INSCRIPTION a été enregistrée. Vous allez recevoir par email le récapitulatif et le bon de commande : pour finaliser l\'inscription, retournez-le daté, signé et cacheté.')
       + ' Chaque stagiaire concerné reçoit un email pour vérifier ses coordonnées et compléter ses informations.';
     window.scrollTo(0, 0);
@@ -301,7 +320,7 @@ async function loadRecord(token) {
   S.inscriptionDate = parseDate(ins.dateInscription) || parseDate(ins.timestamp) || null;
   F.write($('#steps'), S.parts.etab, ins);
   $('#stagiaires').innerHTML = '';
-  (data.stagiaires || []).forEach(s => addStagiaire(s));
+  (data.stagiaires || []).forEach(s => addStagiaire(Object.assign({}, s, { prix: s.prix !== undefined && s.prix !== '' ? s.prix : priceAt(S.inscriptionDate) })));
   if (!$('#stagiaires .person-group')) addStagiaire();
   S.original = { values: readValues(), stagiaires: readStagiaires() };
   $('#modeBadge').hidden = false;

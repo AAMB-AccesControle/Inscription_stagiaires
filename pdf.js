@@ -155,7 +155,7 @@
     const rows = ctx.stagiaires.map(s => [
       'Inscription stagiaire : ' + (nomCols.map(c => s[c.k]).filter(Boolean).join(' ') || '-'),
       autres.filter(c => s[c.k]).map(c => c.t + ' : ' + s[c.k]).join('\n'),
-      money(ctx.unitPrice)
+      money(Number(s.prix) || ctx.unitPrice)
     ]);
     y = sectionTitle(doc, y, 'Commande (' + ctx.stagiaires.length + ' stagiaire' + (ctx.stagiaires.length > 1 ? 's' : '') + ')');
     y = table(doc, ctx, y, cols, rows, logo, title);
@@ -163,7 +163,7 @@
     if (y + 16 > BOTTOM) { doc.addPage(); y = header(doc, ctx, title, logo); }
     color(doc, BRAND, 'fill'); doc.roundedRect(M, y + 2, W - 2 * M, 10, 1.5, 1.5, 'F');
     doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
-    doc.text(clean('MONTANT TOTAL TTC  (' + ctx.stagiaires.length + ' x ' + money(ctx.unitPrice) + ')'), M + 4, y + 8.5);
+    doc.text(clean('MONTANT TOTAL TTC  (' + ctx.stagiaires.length + ' stagiaire' + (ctx.stagiaires.length > 1 ? 's' : '') + ')'), M + 4, y + 8.5);
     doc.setFontSize(13); doc.text(clean(money(ctx.total)), W - M - 4, y + 8.6, { align: 'right' });
     y += 16;
 
@@ -179,16 +179,69 @@
       if (y + eng.length * 3.5 + 38 > BOTTOM) { doc.addPage(); y = header(doc, ctx, title, logo); }
       doc.text(eng, M, y); y += eng.length * 3.5 + 3;
     }
+    cachet(doc, y, ctx, logo, title);
+    footers(doc, ctx);
+    return doc.output('datauristring');
+  }
+
+  function cachet(doc, y, ctx, logo, title) {
     if (y + 34 > BOTTOM) { doc.addPage(); y = header(doc, ctx, title, logo); }
     doc.setLineDashPattern([1.5, 1.2], 0); color(doc, [150, 150, 150], 'draw'); doc.setLineWidth(0.35);
     doc.rect(M, y + 2, 85, 28); doc.rect(W - M - 85, y + 2, 85, 28);
     doc.setLineDashPattern([], 0);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); color(doc, GREY);
     doc.text('Bon pour accord - date et signature', M + 42.5, y + 7, { align: 'center' });
-    doc.text(clean(p.texteCachet || "Cachet de l'établissement"), W - M - 42.5, y + 7, { align: 'center' });
+    doc.text(clean(ctx.params.texteCachet || "Cachet de l'établissement"), W - M - 42.5, y + 7, { align: 'center' });
+    return y + 34;
+  }
+
+  /* Bon de commande RECTIFICATIF : uniquement les modifications de la dernière
+     correction ; l'écart est ce qui reste à facturer (ou à déduire). */
+  async function rectificatif(ctx) {
+    const logo = await loadLogo();
+    const J = (root.jspdf && root.jspdf.jsPDF) || root.jsPDF;
+    const doc = new J({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    const title = 'BON DE COMMANDE RECTIFICATIF';
+    let y = header(doc, ctx, title, logo);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); color(doc, DARK);
+    const intro = doc.splitTextToSize(clean('Ce document liste uniquement les modifications apportées le ' + dateFr(ctx.date) +
+      ' à votre inscription. Seul l\'écart ci-dessous est à facturer en plus (ou à déduire). Le bon de commande complet, à jour de ces modifications, est joint séparément.'), W - 2 * M);
+    doc.text(intro, M, y); y += intro.length * 4 + 3;
+    y = sectionTitle(doc, y, 'Établissement');
+    y = infoBox(doc, y, ctx.etabItems && ctx.etabItems.length ? ctx.etabItems.slice(0, 4) : [['Établissement', '-']]);
+
+    const nom = s => [s.nom, s.prenom].filter(Boolean).join(' ') || '-';
+    const fiche = s => ctx.colonnes.filter(c => c.k !== 'nom' && c.k !== 'prenom' && s[c.k]).map(c => c.t + ' : ' + s[c.k]).join('\n');
+    const rows = [];
+    (ctx.ajoutes || []).forEach(s => rows.push(['Stagiaire ajouté', '-', nom(s) + (fiche(s) ? '\n' + fiche(s) : ''), '+ ' + money(Number(s.prix) || 0)]));
+    (ctx.retires || []).forEach(s => rows.push(['Stagiaire retiré', nom(s), '(retiré)', '- ' + money(Number(s.prix) || 0)]));
+    (ctx.modifies || []).forEach(m => {
+      const a = m.avant || {}, chg = ctx.colonnes.concat([{ t: 'Téléphone', k: 'tel' }]).filter((c, i, l) => l.findIndex(x => x.k === c.k) === i && String(a[c.k] || '') !== String(m.s[c.k] || ''));
+      rows.push(['Stagiaire modifié : ' + nom(m.s), chg.map(c => c.t + ' : ' + (a[c.k] || '-')).join('\n') || '-', chg.map(c => c.t + ' : ' + (m.s[c.k] || '-')).join('\n') || '-', '']);
+    });
+    (ctx.etabChanges || []).forEach(c => rows.push([c.l, c.a || '-', c.v || '-', '']));
+    if (!rows.length) rows.push(['Aucune modification', '', '', '']);
+    const cols = [{ title: 'Désignation', w: 44, bold: true }, { title: 'Avant', w: 52 }, { title: 'Après', w: 52, bold: true }, { title: 'Écart TTC', w: W - 2 * M - 148, align: 'right', price: true, bold: true }];
+    y = sectionTitle(doc, y, 'Modifications');
+    y = table(doc, ctx, y, cols, rows, logo, title);
+
+    if (y + 30 > BOTTOM) { doc.addPage(); y = header(doc, ctx, title, logo); }
+    const d = Math.round((ctx.total - ctx.oldTotal) * 100) / 100;
+    y += 7; doc.setFontSize(9.5);
+    [['Montant total précédent', money(ctx.oldTotal)], ['Nouveau montant total', money(ctx.total)]].forEach(([a, b]) => {
+      doc.setFont('helvetica', 'normal'); color(doc, DARK); doc.text(clean(a), W - M - 40, y, { align: 'right' });
+      doc.setFont('helvetica', 'bold'); doc.text(clean(b), W - M - 2, y, { align: 'right' }); y += 5.5;
+    });
+    color(doc, BRAND, 'fill'); doc.roundedRect(M, y, W - 2 * M, 10, 1.5, 1.5, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+    doc.text(d > 0 ? 'SUPPLÉMENT À RÉGLER TTC' : d < 0 ? 'MONTANT À DÉDUIRE TTC' : 'ÉCART TTC (aucun montant en plus)', M + 4, y + 6.5);
+    doc.setFontSize(13); doc.text(clean((d > 0 ? '+ ' : '') + money(d)), W - M - 4, y + 6.6, { align: 'right' });
+    y += 15;
+    y = mention(doc, y, ctx.params.mentionPreinscription, ctx, logo, title);
+    cachet(doc, y, ctx, logo, title);
     footers(doc, ctx);
     return doc.output('datauristring');
   }
 
-  root.BonCommande = { generer, _clean: clean };
+  root.BonCommande = { generer, rectificatif, _clean: clean };
 })(typeof window !== 'undefined' ? window : globalThis);

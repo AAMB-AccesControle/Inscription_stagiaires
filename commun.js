@@ -8,7 +8,7 @@
 
 // Adresse du Google Apps Script (Déployer > Gérer les déploiements).
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbymvNEeud6Htq753M5ytDfBq57TnuScB3eecRYTsoyvhmQ4VFQAzmPiklXiQxp3BNhK/exec';
-const APP_VERSION = '2.2';
+const APP_VERSION = '2.3';
 const CONFIG_CACHE_KEY = 'aamb_stagiaires_config_v1';
 const CONFIG_TIMEOUT_MS = 8000;
 
@@ -68,8 +68,8 @@ function fetchWithTimeout(url, ms) {
    Configuration : Google Sheet > dernière copie connue > config-defaut.js
    --------------------------------------------------------------------- */
 function normalizeConfig(cfg) {
-  const rows = (cfg.rows || []).map(r => Object.assign({}, r, {
-    type: String(r.type || '').trim().toUpperCase(),
+  const rows = (cfg.rows || []).map(r => Object.assign({}, r, String(r.type || '').trim().toUpperCase() === 'D' ? { style: 'titre' } : {}, {
+    type: String(r.type || '').trim().toUpperCase() === 'D' ? 'C' : String(r.type || '').trim().toUpperCase(),
     options: (r.options || []).filter(o => o && String(o.label).trim() !== '').map(o => ({ label: String(o.label).trim() })),
     max: r.max === '' || r.max == null ? null : parseInt(r.max, 10),
     req: r.req === true || /^oui$/i.test(String(r.req || '')),
@@ -180,6 +180,13 @@ const F = {
   render(row) {
     const t = row.type, wrap = document.createElement('div');
     if (t === 'F') { wrap.className = 'reading'; wrap.innerHTML = F.richText(row.q); return wrap; }
+    if (t === 'I') {   // image : nom du fichier déposé sur GitHub (ex. Diagora.jpg) ou adresse web
+      const src = String(row.q || '').trim(); if (!src) return null;
+      wrap.className = 'venue';
+      wrap.innerHTML = `<img src="${esc(src)}" alt="${esc(row.info || '')}" loading="lazy">` + (row.info ? `<div class="venue-caption">📍 ${esc(row.info)}</div>` : '');
+      $('img', wrap).onerror = () => { wrap.hidden = true; };
+      return wrap;
+    }
     if (t === 'C') { wrap.className = row.style === 'titre' ? 'info-title' : 'price-info'; wrap.innerHTML = esc(row.q).replace(/\n/g, '<br>'); return wrap; }
     if (!row.id) return null;
     const fid = 'f' + (++F.uid);

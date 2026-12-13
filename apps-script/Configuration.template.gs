@@ -19,7 +19,7 @@ var CFG_NB_PROPOSITIONS = 20;
 
 var CFG_TYPES = [
   'A - Nouvelle étape (page)', 'B - Titre de bloc', 'C - Texte d\'information', 'D - Sous-titre', 'F - Paragraphe (texte à lire)',
-  'G - Fiche de chaque stagiaire', 'H - À compléter par le stagiaire',
+  'G - Fiche de chaque stagiaire', 'H - À compléter par le stagiaire', 'I - Image',
   '1 - Champ libre', '2 - Texte long', '3 - Email', '4 - Téléphone', '5 - Nombre',
   '6 - Menu déroulant', '7 - Choix unique (boutons)', '8 - Cases à cocher'
 ];
@@ -187,6 +187,7 @@ function cfg_ajouterMenu() {
     .addItem("✉️ Tester l'envoi d'email", 'testEnvoiMail')
     .addSeparator()
     .addItem('⚙️ Initialiser la configuration (1re fois uniquement)', 'cfg_initialiser')
+    .addItem('📥 Remplacer les questions par la version du site', 'cfg_remplacerQuestions')
     .addItem('🗄️ Archiver les inscriptions (nouvelle édition)', 'cfg_archiverReponses')
     .addToUi();
 }
@@ -223,7 +224,7 @@ function cfg_verifier() {
   CFG_IDS_RESERVES.fiche.forEach(function (id) { if (idsDe(parts.fiche).indexOf(id) < 0) pb.push('Identifiant obligatoire absent de la fiche stagiaire (sous la ligne G) : ' + id); });
   cfg.rows.forEach(function (r, i) {
     var where = 'Ligne ' + (i + 2) + ' (« ' + (r.q || '').slice(0, 40) + ' ») : ';
-    if (!/^([ABCFGH]|[1-8])$/.test(r.type)) pb.push(where + 'type de réponse inconnu.');
+    if (!/^([ABCFGHI]|[1-8])$/.test(r.type)) pb.push(where + 'type de réponse inconnu.');
     if (!r.q && r.type !== 'C') pb.push(where + 'la question est vide.');
     if (/^[678]$/.test(r.type) && (!r.options || !r.options.length)) pb.push(where + 'aucune proposition de réponse (colonnes K et suivantes).');
     if (r.condId && !ids[r.condId]) pb.push(where + 'la condition renvoie à un identifiant inexistant : ' + r.condId);
@@ -271,6 +272,15 @@ function cfg_initialiser() {
   }
   if (!sh) sh = ss.insertSheet(CFG_SHEET, 0);
 
+  cfg_ecrireQuestions_(sh);
+  cfg_creerParametres_(ss, remplacerParams);
+  cfg_creerAide_(ss);
+  CacheService.getScriptCache().remove(CFG_CACHE_KEY);
+  ss.setActiveSheet(sh);
+  if (ui) ui.alert('✅ Configuration créée à partir des questions actuelles du formulaire.\n\nToute modification dans les feuilles « Configuration » et « Paramètres » est prise en compte par les formulaires en ligne. La feuille « Aide » explique chaque colonne.');
+}
+
+function cfg_ecrireQuestions_(sh) {
   var nbCols = CFG_COL.opt - 1 + CFG_NB_PROPOSITIONS;
   if (sh.getMaxColumns() < nbCols) sh.insertColumnsAfter(sh.getMaxColumns(), nbCols - sh.getMaxColumns());
   var headers = CFG_HEADERS.slice();
@@ -299,11 +309,6 @@ function cfg_initialiser() {
   sh.getRange(2, CFG_COL.opt, 500, nbCols - CFG_COL.opt + 1).setNumberFormat('@');
   sh.getRange(2, 1, values.length, nbCols).setValues(values);
   cfg_miseEnForme_(sh, nbCols);
-  cfg_creerParametres_(ss, remplacerParams);
-  cfg_creerAide_(ss);
-  CacheService.getScriptCache().remove(CFG_CACHE_KEY);
-  ss.setActiveSheet(sh);
-  if (ui) ui.alert('✅ Configuration créée à partir des questions actuelles du formulaire.\n\nToute modification dans les feuilles « Configuration » et « Paramètres » est prise en compte par les formulaires en ligne. La feuille « Aide » explique chaque colonne.');
 }
 
 function cfg_miseEnForme_(sh, nbCols) {
@@ -368,6 +373,42 @@ function cfg_appliquerCouleurs(sh) {
   ]);
 }
 
+/* Remplace les questions de la feuille Configuration par celles de
+   config-defaut.js (une copie de l'ancienne feuille est conservée) et met à
+   jour les paramètres de l'événement (dates, lieu, tarifs, textes). Les
+   adresses email de la feuille Paramètres ne sont PAS modifiées. */
+var CFG_PARAMS_EVENEMENT = ['titre', 'nomEvenement', 'lieuDates', 'association', 'mentionPreinscription', 'prixAvant', 'prixApres',
+  'dateLimite', 'inclus', 'texteConvention', 'detailConvention'];
+function cfg_remplacerQuestions() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ui = null; try { ui = SpreadsheetApp.getUi(); } catch (e) { ui = null; }
+  if (ui) {
+    var rep = ui.alert('Remplacer les questions ?', 'La feuille « Configuration » sera remplacée par les questions de la version actuelle du site (une copie de l\'actuelle est conservée). Les dates, lieu, tarifs et textes de la feuille Paramètres seront mis à jour ; les adresses email ne changent pas. Continuer ?', ui.ButtonSet.YES_NO);
+    if (rep !== ui.Button.YES) return;
+  }
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd-MM-yyyy HH:mm');
+  var sh = ss.getSheetByName(CFG_SHEET);
+  if (sh) {
+    sh.copyTo(ss).setName(CFG_SHEET + ' (copie ' + stamp + ')');
+    sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearDataValidations();
+    sh.clear(); sh.clearConditionalFormatRules();
+  } else sh = ss.insertSheet(CFG_SHEET, 0);
+  cfg_ecrireQuestions_(sh);
+  var sp = ss.getSheetByName(CFG_PARAMS_SHEET);
+  if (sp) {
+    sp.copyTo(ss).setName(CFG_PARAMS_SHEET + ' (copie ' + stamp + ')');
+    cfg_completerParametres();
+    var n = sp.getLastRow();
+    if (n > 1) sp.getRange(2, 1, n - 1, 3).getValues().forEach(function (r, i) {
+      var k = String(r[2]).trim();
+      if (CFG_PARAMS_EVENEMENT.indexOf(k) >= 0) sp.getRange(i + 2, 2).setNumberFormat('@').setValue(String(CFG_DEFAUT.params[k]));
+    });
+  } else cfg_creerParametres_(ss, false);
+  cfg_creerAide_(ss);
+  CacheService.getScriptCache().remove(CFG_CACHE_KEY);
+  if (ui) ui.alert('✅ Questions remplacées. Anciennes versions conservées : « ' + CFG_SHEET + ' (copie ' + stamp + ') » et « ' + CFG_PARAMS_SHEET + ' (copie ' + stamp + ') ».');
+}
+
 /* Ajoute à la feuille Paramètres les lignes nouvelles, sans toucher aux valeurs existantes */
 function cfg_completerParametres() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -422,6 +463,7 @@ function cfg_creerAide_(ss) {
     ['G - Fiche de chaque stagiaire', 'Les questions qui suivent (jusqu\'à la ligne A, B ou H suivante) sont posées POUR CHAQUE stagiaire, avec le bouton « Ajouter un stagiaire ». Le texte de la ligne G sert de titre (« Stagiaire 1 », « Stagiaire 2 »…). Une seule ligne G.'],
     ['H - À compléter par le stagiaire', 'Les questions qui suivent (jusqu\'à la ligne A ou B suivante) n\'apparaissent PAS dans le formulaire du service : elles sont posées au stagiaire sur sa page personnelle (ex. n° d\'adhérent, régime alimentaire). Le texte de la ligne H sert de titre du bloc.'],
     ['C - Texte d\'information', 'Encadré jaune d\'information (pas de réponse).'],
+    ['I - Image', 'Image (ex. le lieu du congrès). Colonne A : nom du fichier déposé sur GitHub, en respectant majuscules et minuscules (ex. Diagora.jpg), ou adresse web complète. Texte d\'aide = légende sous l\'image.'],
     ['D - Sous-titre', 'Petit titre en gras (pas de réponse).'],
     ['F - Paragraphe (texte à lire)', 'Texte simple. Une ligne vide = nouveau paragraphe ; une ligne commençant par « - » = liste à puces.'],
     ['1 - Champ libre', 'Texte court (nom, ville…).'],

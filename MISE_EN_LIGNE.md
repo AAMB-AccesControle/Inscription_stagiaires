@@ -1,4 +1,4 @@
-# Formulaire stagiaires AAMB - v2.1 (piloté par le Google Sheet)
+# Formulaire stagiaires AAMB - v2.3 (piloté par le Google Sheet)
 
 ## Principe
 - Le service de formation inscrit ses stagiaires (index.html) : établissement, facturation,
@@ -31,3 +31,15 @@
 ## Pour le développeur
 config-defaut.js = copie de secours des questions. Après l'avoir modifié :
 `node apps-script/build.js` régénère Configuration.gs.
+
+## v2.3
+- Questionnaire et textes repris du « Dossier stagiaires TOULOUSE 2027 » (présentation + image
+  Diagora.jpg, mode de facturation CHORUS PRO / email, prise en charge ANFH / ordre de mission,
+  qualité du responsable, page « Convention de formation » avec les articles 1 et 2).
+- Nouveau type de ligne « I - Image » dans la feuille Configuration.
+- Lors d'une modification : deux bons de commande joints (rectificatif = modifications seules
+  avec l'écart à facturer ou à déduire, + complet mis à jour).
+- Chaque stagiaire garde le tarif du jour de son inscription (700 € / 800 € selon la date limite).
+- Menu AAMB Stagiaires > Remplacer les questions par la version du site : remplace la feuille
+  Configuration (copie de l'ancienne conservée) et met à jour dates/lieu/tarifs/textes de la
+  feuille Paramètres, sans toucher aux adresses email.

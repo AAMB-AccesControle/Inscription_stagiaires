@@ -1,5 +1,5 @@
 /* =====================================================================
-   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.2)
+   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.3)
    ---------------------------------------------------------------------
    À utiliser avec Configuration.gs (même projet Apps Script).
    Fonctionnement :
@@ -22,11 +22,11 @@ const FORM_URL_DEFAUT = "https://aamb-accescontrole.github.io/Inscription_stagia
 const FUSEAU = "Europe/Paris";
 
 // Données du formulaire qui ne vont PAS dans la feuille « Inscriptions »
-const NON_STOCKE = ['pdfBase64', 'pdfFileName', 'action', 'mode', 'recap', 'recapStagiaires', 'stagiaires',
+const NON_STOCKE = ['pdfBase64', 'pdfFileName', 'pdfCorrectionBase64', 'pdfCorrectionFileName', 'action', 'mode', 'recap', 'recapStagiaires', 'stagiaires',
   'corrections', 'montantPrecedent', 'params'];
 // Colonnes techniques de la feuille « Stagiaires » (les questions s'ajoutent après)
 const COLS_STAG = ['sid', 'token', 'companyName', 'nom', 'prenom', 'grade', 'etab', 'tel', 'email',
-  'adherent', 'regime', 'statut', 'invitationEnvoyee', 'completeLe', 'majLe', 'correctionsStagiaire'];
+  'adherent', 'regime', 'statut', 'invitationEnvoyee', 'completeLe', 'majLe', 'correctionsStagiaire', 'prix'];
 const COLS_INTERNES = ['token', 'invitationEnvoyee', 'majLe', 'correctionsStagiaire', 'completeLe'];
 const STATUT_ATTENTE = 'En attente', STATUT_COMPLET = 'Complété', STATUT_SUPPRIME = 'Supprimé';
 
@@ -84,10 +84,11 @@ function inscrire_(data) {
         const revenu = row.statut === STATUT_SUPPRIME;
         Object.assign(row, ident, { majLe: now });
         if (revenu) row.statut = row.completeLe ? STATUT_COMPLET : STATUT_ATTENTE;
+        if (row.prix === '' || row.prix === undefined || row.prix === null) row.prix = Number(s.prix) || '';
         if (emailChange || revenu || !row.invitationEnvoyee) aInviter.push(row);
         row._dirty = true;
       } else {
-        row = Object.assign({ sid: s.sid, token: data.token, statut: STATUT_ATTENTE, invitationEnvoyee: '', completeLe: '', majLe: now }, ident);
+        row = Object.assign({ sid: s.sid, token: data.token, statut: STATUT_ATTENTE, invitationEnvoyee: '', completeLe: '', majLe: now, prix: Number(s.prix) || '' }, ident);
         row._new = true;
         t.rows.push(row);
         aInviter.push(row);
@@ -397,18 +398,22 @@ function emailReferent_(data, cfg) {
     const recap = Array.isArray(data.recap) ? data.recap : [];
     const stags = Array.isArray(data.recapStagiaires) ? data.recapStagiaires : [];
     const nbCorr = recap.filter(r => r.c).length + stags.filter(s => s.etat).length;
+    const ecart = isUpdate ? Math.round(((Number(data.totalAmount) || 0) - (Number(data.montantPrecedent) || 0)) * 100) / 100 : 0;
     const etab = table_(recap.map(r => ligne_(r.l, r.v, r.c, r.a)).join(''));
     const cartes = stags.map((s, i) => {
       const bg = s.etat ? '#fff3b0' : '#ffffff';
       const barre = s.etat === 'retiré' ? 'text-decoration:line-through;color:#888;' : '';
       const etat = s.etat ? ' <span style="font-size:12px;color:#7a5b00;font-weight:normal;">' + (s.etat === 'ajouté' ? '➕ nouveau' : s.etat === 'retiré' ? '➖ retiré' : '✏️ modifié') + '</span>' : '';
       const champs = (s.champs || []).map(c => '<tr><td style="padding:3px 8px 3px 0;color:#666;font-size:13px;width:38%;' + barre + '">' + esc_(c.l) + '</td><td style="padding:3px 0;font-size:13px;color:#23313a;' + barre + '">' + esc_(c.v) + '</td></tr>').join('');
+      const prix = s.prix ? '<span style="float:right;color:#c0392b;font-weight:bold;' + barre + '">' + fmt_(Number(s.prix)) + '</span>' : '';
       return '<div style="background:' + bg + ';border:1px solid #e2e8ec;border-left:4px solid #0a4c6a;border-radius:6px;padding:10px 12px;margin-bottom:8px;">' +
-        '<div style="font-weight:bold;color:#0a4c6a;font-size:14px;margin-bottom:4px;">' + (s.etat === 'retiré' ? '' : 'Stagiaire ' + (i + 1)) + etat + '</div>' + table_(champs) + '</div>';
+        '<div style="font-weight:bold;color:#0a4c6a;font-size:14px;margin-bottom:4px;">' + prix + (s.etat === 'retiré' ? '' : 'Stagiaire ' + (i + 1)) + etat + '</div>' + table_(champs) + '</div>';
     }).join('');
     const bandeau = isUpdate
       ? '<div style="background:#fff8d6;border:2px solid #f5c400;border-radius:10px;padding:18px;margin:0 0 22px 0;color:#5d4a00;font-size:15px;"><strong>✏️ Votre inscription a été modifiée.</strong><br>' +
-        (nbCorr ? nbCorr + ' correction' + (nbCorr > 1 ? 's' : '') + ' (surlignée' + (nbCorr > 1 ? 's' : '') + ' en jaune ci-dessous).' : 'Aucune correction détectée.') + ' Le bon de commande joint est la version complète mise à jour.</div>'
+        (nbCorr ? nbCorr + ' correction' + (nbCorr > 1 ? 's' : '') + ' (surlignée' + (nbCorr > 1 ? 's' : '') + ' en jaune ci-dessous).' : 'Aucune correction détectée.') +
+        (data.pdfCorrectionBase64 ? '<br><br>Deux documents sont joints :<br>• le <strong>bon de commande rectificatif</strong> : uniquement les modifications, avec le montant à facturer en plus (ou à déduire) ;<br>• le <strong>bon de commande complet</strong> mis à jour.' : ' Le bon de commande joint est la version complète mise à jour.') +
+        (ecart ? '<br><br>Écart par rapport au montant précédent : <strong>' + (ecart > 0 ? '+ ' : '') + fmt_(ecart) + '</strong>' : '') + '</div>'
       : '';
     const contenu = bandeau +
       '<div style="background:#fdecea;border:3px solid #c0392b;border-radius:10px;padding:18px;margin:0 0 22px 0;text-align:center;">' +
@@ -420,11 +425,15 @@ function emailReferent_(data, cfg) {
       section_('Établissement &amp; Facturation', etab) +
       section_('Stagiaires (' + (Number(data.nbStagiaires) || 0) + ')', cartes) +
       '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;background:#0a4c6a;border-radius:8px;margin-top:22px;"><tr>' +
-        '<td style="padding:18px 20px;color:#fff;font-size:17px;font-weight:600;">MONTANT TOTAL TTC<br><span style="font-size:13px;font-weight:normal;">' + (Number(data.nbStagiaires) || 0) + ' × ' + fmt_(Number(data.unitPrice) || 0) + '</span></td>' +
+        '<td style="padding:18px 20px;color:#fff;font-size:17px;font-weight:600;">MONTANT TOTAL TTC<br><span style="font-size:13px;font-weight:normal;">' + (Number(data.nbStagiaires) || 0) + ' stagiaire' + ((Number(data.nbStagiaires) || 0) > 1 ? 's' : '') + '</span></td>' +
         '<td style="padding:18px 20px;color:#fff;font-size:24px;font-weight:bold;text-align:right;">' + fmt_(Number(data.totalAmount) || 0) + '</td></tr></table>' +
       '<p style="text-align:center;margin:22px 0 0;"><a href="' + editLink + '" style="color:#0a4c6a;font-weight:600;">✏️ Rouvrir mon inscription pour la corriger</a></p>';
     const html = gabarit_(data, P, isUpdate ? '✏️ Pré-inscription stagiaires modifiée' : '✓ Pré-inscription stagiaires enregistrée', esc_(P.titre) + ' — ' + esc_(data.companyName || ''), contenu);
     const attachments = [];
+    // Le rectificatif en premier : c'est la nouveauté du message
+    if (data.pdfCorrectionBase64 && data.pdfCorrectionBase64.length < 15000000) {
+      try { attachments.push(base64ToBlob_(data.pdfCorrectionBase64, 'application/pdf', data.pdfCorrectionFileName || 'Bon_de_commande_rectificatif.pdf')); } catch (err) { Logger.log('PDF rectificatif : ' + err); }
+    }
     if (data.pdfBase64 && data.pdfBase64.length < 15000000) {
       try { attachments.push(base64ToBlob_(data.pdfBase64, 'application/pdf', data.pdfFileName || 'Bon_de_commande_stagiaires.pdf')); } catch (err) { Logger.log('PDF : ' + err); }
     }
