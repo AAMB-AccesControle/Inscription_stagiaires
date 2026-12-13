@@ -465,7 +465,7 @@ function cfg_creerAide_(ss) {
     ['C - Texte d\'information', 'Encadré jaune d\'information (pas de réponse).'],
     ['I - Image', 'Image (ex. le lieu du congrès). Colonne A : nom du fichier déposé sur GitHub, en respectant majuscules et minuscules (ex. Diagora.jpg), ou adresse web complète. Texte d\'aide = légende sous l\'image.'],
     ['D - Sous-titre', 'Petit titre en gras (pas de réponse).'],
-    ['F - Paragraphe (texte à lire)', 'Texte simple. Une ligne vide = nouveau paragraphe ; une ligne commençant par « - » = liste à puces.'],
+    ['F - Paragraphe (texte à lire)', 'Texte simple. Une ligne vide = nouveau paragraphe ; une ligne commençant par « - » = liste à puces ; deux espaces puis « - » = sous-liste ; **texte** = gras.'],
     ['1 - Champ libre', 'Texte court (nom, ville…).'],
     ['2 - Texte long', 'Texte sur plusieurs lignes.'],
     ['3 - Email / 4 - Téléphone', 'Comme un champ libre, avec contrôle du format pour l\'email.'],

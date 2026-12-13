@@ -96,7 +96,7 @@ var CFG_DEFAUT = {
   },
   {
    "type": "F",
-   "q": "**45èmes Journées Techniques Biomédicales - Toulouse (Labège), du mardi 16 au vendredi 19 novembre 2027.**\n\nCe formulaire permet au service de formation d'inscrire un ou plusieurs stagiaires. Il remplace la fiche d'inscription papier et la convention de formation professionnelle.\n\n- **Date limite d'inscription : 30 octobre 2027.**\n- Frais de formation : **700 € TTC** par stagiaire pour toute inscription complète enregistrée au plus tard le **30 juin 2027**, **800 € TTC** à compter du **1er juillet 2027**.\n- Les frais comprennent les repas du midi des 17 et 18 novembre et le repas du soir du 17 novembre (ainsi que le transport en car le cas échéant). L'hébergement n'est en aucun cas pris en charge.\n\nÀ la validation, vous recevez par email le récapitulatif et le **bon de commande** à retourner daté, signé et cacheté : c'est lui qui rend l'inscription définitive. Chaque stagiaire reçoit un email pour vérifier ses coordonnées et compléter son numéro d'adhérent et son régime alimentaire."
+   "q": "**45èmes Journées Techniques Biomédicales - Toulouse (Labège), du mardi 16 au vendredi 19 novembre 2027.**\n\nCe formulaire permet au service de formation d'inscrire un ou plusieurs stagiaires. Il remplace la fiche d'inscription papier et la convention de formation professionnelle.\n\n- **Date limite d'inscription : 30 octobre 2027.**\n- Frais de formation par stagiaire :\n  - **700 € TTC** pour toute inscription complète enregistrée au plus tard le **30 juin 2027** ;\n  - **800 € TTC** à compter du **1er juillet 2027**.\n- Les frais comprennent les repas du midi des 17 et 18 novembre et le repas du soir du 17 novembre (ainsi que le transport en car le cas échéant). L'hébergement n'est en aucun cas pris en charge.\n\nÀ la validation, vous recevez par email le récapitulatif et le **bon de commande** à retourner daté, signé et cacheté : c'est lui qui rend l'inscription définitive. Chaque stagiaire reçoit un email pour vérifier ses coordonnées et compléter son numéro d'adhérent et son régime alimentaire."
   },
   {
    "type": "B",
@@ -900,7 +900,7 @@ function cfg_creerAide_(ss) {
     ['C - Texte d\'information', 'Encadré jaune d\'information (pas de réponse).'],
     ['I - Image', 'Image (ex. le lieu du congrès). Colonne A : nom du fichier déposé sur GitHub, en respectant majuscules et minuscules (ex. Diagora.jpg), ou adresse web complète. Texte d\'aide = légende sous l\'image.'],
     ['D - Sous-titre', 'Petit titre en gras (pas de réponse).'],
-    ['F - Paragraphe (texte à lire)', 'Texte simple. Une ligne vide = nouveau paragraphe ; une ligne commençant par « - » = liste à puces.'],
+    ['F - Paragraphe (texte à lire)', 'Texte simple. Une ligne vide = nouveau paragraphe ; une ligne commençant par « - » = liste à puces ; deux espaces puis « - » = sous-liste ; **texte** = gras.'],
     ['1 - Champ libre', 'Texte court (nom, ville…).'],
     ['2 - Texte long', 'Texte sur plusieurs lignes.'],
     ['3 - Email / 4 - Téléphone', 'Comme un champ libre, avec contrôle du format pour l\'email.'],

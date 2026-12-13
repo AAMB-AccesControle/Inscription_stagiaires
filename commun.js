@@ -8,7 +8,7 @@
 
 // Adresse du Google Apps Script (Déployer > Gérer les déploiements).
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbymvNEeud6Htq753M5ytDfBq57TnuScB3eecRYTsoyvhmQ4VFQAzmPiklXiQxp3BNhK/exec';
-const APP_VERSION = '2.3';
+const APP_VERSION = '2.4';
 const CONFIG_CACHE_KEY = 'aamb_stagiaires_config_v1';
 const CONFIG_TIMEOUT_MS = 8000;
 
@@ -162,12 +162,21 @@ const F = {
   /* Texte simple -> HTML : paragraphes, listes « - », **gras** */
   richText(t) {
     return String(t || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => {
-      const lines = b.split('\n').map(l => l.trim()).filter(Boolean);
+      const lines = b.split('\n').filter(l => l.trim());
       let html = '', para = [], list = [];
       const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
       const fp = () => { if (para.length) html += '<p>' + para.map(inl).join('<br>') + '</p>'; para = []; };
-      const fl = () => { if (list.length) html += '<ul>' + list.map(l => '<li>' + inl(l) + '</li>').join('') + '</ul>'; list = []; };
-      lines.forEach(l => { if (/^[-•]\s/.test(l)) { fp(); list.push(l.replace(/^[-•]\s*/, '')); } else { fl(); para.push(l); } });
+      const fl = () => {
+        if (list.length) html += '<ul>' + list.map(it => '<li>' + inl(it.t) + (it.sub.length ? '<ul>' + it.sub.map(x => '<li>' + inl(x) + '</li>').join('') + '</ul>' : '') + '</li>').join('') + '</ul>';
+        list = [];
+      };
+      lines.forEach(l => {
+        const sub = /^\s+[-•]\s/.test(l) && list.length;     // « - » précédé d'espaces = sous-liste
+        const x = l.trim();
+        if (sub) list[list.length - 1].sub.push(x.replace(/^[-•]\s*/, ''));
+        else if (/^[-•]\s/.test(x)) { fp(); list.push({ t: x.replace(/^[-•]\s*/, ''), sub: [] }); }
+        else { fl(); para.push(x); }
+      });
       fp(); fl();
       return html;
     }).join('');
