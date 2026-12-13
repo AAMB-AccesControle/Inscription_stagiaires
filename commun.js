@@ -8,7 +8,7 @@
 
 // Adresse du Google Apps Script (Déployer > Gérer les déploiements).
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbymvNEeud6Htq753M5ytDfBq57TnuScB3eecRYTsoyvhmQ4VFQAzmPiklXiQxp3BNhK/exec';
-const APP_VERSION = '2.4';
+const APP_VERSION = '2.5';
 const CONFIG_CACHE_KEY = 'aamb_stagiaires_config_v1';
 const CONFIG_TIMEOUT_MS = 8000;
 
@@ -120,7 +120,16 @@ function splitConfig(cfg) {
 function fillHeader(p, subtitle) {
   $('#evtTitle').textContent = p.titre;
   $('#evtSubtitle').textContent = subtitle;
-  $('#evtPlace').textContent = p.lieuDates;
+  $('#evtPlace').textContent = [p.lieuDates, p.adresseLieu].filter(Boolean).join(' — ');
+  // Photo du lieu (paramètre imageLieu : fichier déposé sur GitHub) - masquée si absente ou introuvable
+  const venue = $('#venue'), img = $('#venueImg'), fic = String(p.imageLieu || '').trim();
+  if (venue && img && /^[\w.\- ]+\.(jpe?g|png|webp)$/i.test(fic)) {
+    img.onerror = () => { venue.hidden = true; };
+    img.onload = () => { venue.hidden = false; };
+    img.alt = 'Lieu du congrès' + (p.adresseLieu ? ' : ' + p.adresseLieu : '');
+    $('#venueCaption').textContent = p.lieuDates || p.adresseLieu || '';
+    if (img.getAttribute('src') !== fic) img.src = fic;
+  } else if (venue) venue.hidden = true;
   $('#footerContact').innerHTML = 'Une question ? <a href="mailto:' + esc(p.emailContact) + '">' + esc(p.emailContact) + '</a>';
 }
 function emailParams(p) {
@@ -191,7 +200,7 @@ const F = {
     if (t === 'F') { wrap.className = 'reading'; wrap.innerHTML = F.richText(row.q); return wrap; }
     if (t === 'I') {   // image : nom du fichier déposé sur GitHub (ex. Diagora.jpg) ou adresse web
       const src = String(row.q || '').trim(); if (!src) return null;
-      wrap.className = 'venue';
+      wrap.className = 'venue-inline';
       wrap.innerHTML = `<img src="${esc(src)}" alt="${esc(row.info || '')}" loading="lazy">` + (row.info ? `<div class="venue-caption">📍 ${esc(row.info)}</div>` : '');
       $('img', wrap).onerror = () => { wrap.hidden = true; };
       return wrap;

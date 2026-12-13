@@ -40,6 +40,8 @@ var CFG_PARAMS = [
   ['sousTitreStagiaire', 'Sous-titre de la page du stagiaire'],
   ['nomEvenement', 'Nom de l\'événement (emails et bon de commande)'],
   ['lieuDates', 'Lieu et dates (emails et bon de commande)'],
+  ['adresseLieu', 'Adresse du lieu (affichée en haut des formulaires)'],
+  ['imageLieu', 'Photo du lieu en bandeau en haut des formulaires (fichier image déposé sur GitHub, vide = pas de photo)'],
   ['association', 'Nom de l\'association (pied du bon de commande)'],
   ['emailContact', 'Email de contact affiché (adresse de réponse des emails)'],
   ['emailCopie', 'Email(s) AAMB en copie de chaque inscription (plusieurs : séparer par des virgules ; vide = aucune copie)'],
@@ -68,6 +70,8 @@ var CFG_DEFAUT = {
   "sousTitreStagiaire": "Compléter mon inscription",
   "nomEvenement": "AAMB - 45èmes Journées Techniques Biomédicales",
   "lieuDates": "Toulouse (Labège) - Espace DIAGORA - du 16 au 19 novembre 2027",
+  "adresseLieu": "Espace DIAGORA - 150 rue Pierre Gilles de Gennes - 31670 Labège",
+  "imageLieu": "diagora-web.jpg",
   "association": "AAMB - Association des Agents de Maintenance Biomédicale - N° SIRET 399 653 781 00027 - N° d'activité 726 402 303 64",
   "emailContact": "jtb.stagiaire@aamb.asso.fr",
   "emailCopie": "jtb.stagiaire@aamb.asso.fr",
@@ -88,11 +92,6 @@ var CFG_DEFAUT = {
   {
    "type": "A",
    "q": "📋 Présentation"
-  },
-  {
-   "type": "I",
-   "q": "Diagora.jpg",
-   "info": "Espace DIAGORA - 150 rue Pierre Gilles de Gennes - 31670 Labège"
   },
   {
    "type": "F",

@@ -40,6 +40,8 @@ var CFG_PARAMS = [
   ['sousTitreStagiaire', 'Sous-titre de la page du stagiaire'],
   ['nomEvenement', 'Nom de l\'événement (emails et bon de commande)'],
   ['lieuDates', 'Lieu et dates (emails et bon de commande)'],
+  ['adresseLieu', 'Adresse du lieu (affichée en haut des formulaires)'],
+  ['imageLieu', 'Photo du lieu en bandeau en haut des formulaires (fichier image déposé sur GitHub, vide = pas de photo)'],
   ['association', 'Nom de l\'association (pied du bon de commande)'],
   ['emailContact', 'Email de contact affiché (adresse de réponse des emails)'],
   ['emailCopie', 'Email(s) AAMB en copie de chaque inscription (plusieurs : séparer par des virgules ; vide = aucune copie)'],
