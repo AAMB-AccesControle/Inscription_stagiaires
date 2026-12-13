@@ -1,5 +1,5 @@
 /* =====================================================================
-   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.3)
+   Code.gs  -  Formulaire STAGIAIRES AAMB  (v2.6)
    ---------------------------------------------------------------------
    À utiliser avec Configuration.gs (même projet Apps Script).
    Fonctionnement :
@@ -25,16 +25,38 @@ const FUSEAU = "Europe/Paris";
 const NON_STOCKE = ['pdfBase64', 'pdfFileName', 'pdfCorrectionBase64', 'pdfCorrectionFileName', 'action', 'mode', 'recap', 'recapStagiaires', 'stagiaires',
   'corrections', 'montantPrecedent', 'params'];
 // Colonnes techniques de la feuille « Stagiaires » (les questions s'ajoutent après)
-const COLS_STAG = ['sid', 'token', 'companyName', 'nom', 'prenom', 'grade', 'etab', 'tel', 'email',
-  'adherent', 'regime', 'statut', 'invitationEnvoyee', 'completeLe', 'majLe', 'correctionsStagiaire', 'prix'];
-const COLS_INTERNES = ['token', 'invitationEnvoyee', 'majLe', 'correctionsStagiaire', 'completeLe'];
+const COLS_STAG = ['suivi', 'suiviLe', 'token', 'companyName', 'nom', 'prenom', 'grade', 'etab', 'tel', 'email', 'prix',
+  'statut', 'adherent', 'regime', 'invitationEnvoyee', 'completeLe', 'majLe', 'historique', 'correctionsStagiaire', 'sid'];
+const COLS_INTERNES = ['token', 'invitationEnvoyee', 'majLe', 'correctionsStagiaire', 'completeLe', 'historique', 'suiviLe'];
 const STATUT_ATTENTE = 'En attente', STATUT_COMPLET = 'Complété', STATUT_SUPPRIME = 'Supprimé';
+/* Suivi de chaque stagiaire (feuille Stagiaires, liste déroulante) :
+   Pré-inscrit = posé automatiquement à l'inscription ou à la réintégration ;
+   Validé      = à choisir par l'AAMB à réception du bon de commande signé ;
+   Annulé      = posé automatiquement quand le service retire le stagiaire. */
+const SUIVI_PREINSCRIT = 'Pré-inscrit', SUIVI_VALIDE = 'Validé', SUIVI_ANNULE = 'Annulé';
+const SUIVI_VALEURS = [[SUIVI_PREINSCRIT, '#fff2cc'], [SUIVI_VALIDE, '#d9ead3'], [SUIVI_ANNULE, '#f4cccc']];
+/* Titres lisibles des colonnes de la feuille Stagiaires (le script lit le titre OU l'identifiant).
+   Une nouvelle question de la feuille Configuration crée une colonne titrée par son identifiant. */
+const TITRES_STAG = {
+  suivi: 'Suivi', suiviLe: 'Suivi - date', token: 'ID inscription', companyName: 'Établissement (service de formation)',
+  nom: 'Nom', prenom: 'Prénom', grade: 'Grade / Fonction', etab: 'Établissement (si GHT)', tel: 'Téléphone', email: 'Email',
+  prix: 'Tarif (€ TTC)', statut: 'Infos du stagiaire', adherent: "N° d'adhérent", regime: 'Régime alimentaire',
+  referentHandicap: 'Référent handicap', invitationEnvoyee: 'Email au stagiaire envoyé le', completeLe: 'Complété par le stagiaire le',
+  majLe: 'Dernière modification', historique: 'Historique', correctionsStagiaire: 'Corrections faites par le stagiaire', sid: 'ID stagiaire'
+};
+const ID_DE_TITRE = Object.keys(TITRES_STAG).reduce((o, k) => { o[TITRES_STAG[k]] = k; return o; }, {});
+const titreCol_ = id => TITRES_STAG[id] || id;
+const estAnnule_ = r => r.suivi === SUIVI_ANNULE || r.statut === STATUT_SUPPRIME;
+function histo_(row, texte) {
+  const ligne = maintenant_() + ' : ' + texte;
+  row.historique = row.historique ? row.historique + '\n' + ligne : ligne;
+}
 
 /* ---------------------------------------------------------------------
    Menu et publication automatique des modifications de configuration
    --------------------------------------------------------------------- */
 function onOpen() { cfg_ajouterMenu(); }
-function onEdit(e) { cfg_surModification(e); }
+function onEdit(e) { cfg_surModification(e); stag_surModification_(e); }
 
 /* ---------------------------------------------------------------------
    Réception des formulaires
@@ -66,8 +88,8 @@ function inscrire_(data) {
     Object.keys(data).forEach(k => { if (NON_STOCKE.indexOf(k) < 0) rec[k] = data[k]; });
     ecrireLigne_(ins, 'token', rec, isUpdate);
 
-    // Stagiaires : fusion avec l'existant (réponses du stagiaire conservées),
-    // ceux retirés passent en « Supprimé ».
+    // Stagiaires : fusion avec l'existant (réponses du stagiaire conservées).
+    // Suivi : nouveau = Pré-inscrit ; retiré = Annulé ; réintégré = Pré-inscrit.
     const ficheIds = parts.fiche.map(r => r.id);
     const st = feuilleStagiaires_(ss);
     const t = lireTable_(st);
@@ -81,21 +103,31 @@ function inscrire_(data) {
       ficheIds.forEach(k => { ident[k] = String(s[k] === undefined || s[k] === null ? '' : s[k]).trim(); });
       if (row) {
         const emailChange = String(row.email || '').toLowerCase() !== String(ident.email || '').toLowerCase();
-        const revenu = row.statut === STATUT_SUPPRIME;
+        const revenu = estAnnule_(row);
+        const modifs = ficheIds.filter(k => String(row[k] == null ? '' : row[k]).trim() !== ident[k])
+          .map(k => labelFiche_(parts, k) + ' : ' + (row[k] || '-') + ' → ' + (ident[k] || '-'));
         Object.assign(row, ident, { majLe: now });
-        if (revenu) row.statut = row.completeLe ? STATUT_COMPLET : STATUT_ATTENTE;
+        if (row.statut === STATUT_SUPPRIME || !row.statut) row.statut = row.completeLe ? STATUT_COMPLET : STATUT_ATTENTE;
+        if (revenu) { row.suivi = SUIVI_PREINSCRIT; row.suiviLe = now; histo_(row, 'réintégré par le service de formation'); }
+        else if (!row.suivi) { row.suivi = SUIVI_PREINSCRIT; row.suiviLe = now; }
+        if (modifs.length) histo_(row, 'modifié par le service de formation (' + modifs.join(' ; ') + ')');
         if (row.prix === '' || row.prix === undefined || row.prix === null) row.prix = Number(s.prix) || '';
         if (emailChange || revenu || !row.invitationEnvoyee) aInviter.push(row);
         row._dirty = true;
       } else {
-        row = Object.assign({ sid: s.sid, token: data.token, statut: STATUT_ATTENTE, invitationEnvoyee: '', completeLe: '', majLe: now, prix: Number(s.prix) || '' }, ident);
+        row = Object.assign({ sid: s.sid, token: data.token, statut: STATUT_ATTENTE, invitationEnvoyee: '', completeLe: '', majLe: now, prix: Number(s.prix) || '',
+          suivi: SUIVI_PREINSCRIT, suiviLe: now, historique: '' }, ident);
+        histo_(row, (isUpdate ? 'ajouté' : 'pré-inscrit') + ' par le service de formation' + (s.prix ? ' (' + s.prix + ' € TTC)' : ''));
         row._new = true;
         t.rows.push(row);
         aInviter.push(row);
       }
     });
     t.rows.forEach(r => {
-      if (String(r.token) === String(data.token) && !recus[r.sid] && r.statut !== STATUT_SUPPRIME) { r.statut = STATUT_SUPPRIME; r.majLe = now; r._dirty = true; }
+      if (String(r.token) === String(data.token) && !recus[r.sid] && !estAnnule_(r)) {
+        histo_(r, 'retiré par le service de formation' + (r.suivi === SUIVI_VALIDE ? ' (était Validé)' : ''));
+        r.suivi = SUIVI_ANNULE; r.suiviLe = now; r.majLe = now; r._dirty = true;
+      }
     });
     ecrireTable_(st, t);
     SpreadsheetApp.flush();
@@ -132,7 +164,7 @@ function completer_(data) {
     assurerColonnes_(st, t, Object.keys(ficheV).concat(Object.keys(complV)));
     row = t.rows.find(r => String(r.sid) === String(data.sid));
     if (!row) return { success: false, error: "Inscription introuvable" };
-    if (row.statut === STATUT_SUPPRIME) return { success: false, error: "Cette inscription a été annulée par votre service de formation." };
+    if (estAnnule_(row)) return { success: false, error: "Cette inscription a été annulée par votre service de formation." };
     const now = maintenant_();
     ancienEmail = String(row.email || '');
     parts.fiche.forEach(r => {
@@ -145,6 +177,8 @@ function completer_(data) {
       row.correctionsStagiaire = row.correctionsStagiaire ? row.correctionsStagiaire + '\n' + trace : trace;
     }
     Object.keys(complV).forEach(k => { row[k] = complV[k]; });
+    histo_(row, (row.statut === STATUT_COMPLET ? 'informations modifiées' : 'informations complétées') + ' par le stagiaire' +
+      (corrections.length ? ' (' + corrections.map(c => c.l + ' : ' + (c.a || '-') + ' → ' + (c.v || '-')).join(' ; ') + ')' : ''));
     row.statut = STATUT_COMPLET;
     row.completeLe = now;
     row.majLe = now;
@@ -191,7 +225,7 @@ function doGet(e) {
     const t = lireTable_(feuilleStagiaires_(ss));
     const r = t.rows.find(x => String(x.sid) === String(p.s));
     if (!r) return jsonOut_({ error: "Inscription introuvable. Vérifiez le lien reçu par email." });
-    if (r.statut === STATUT_SUPPRIME) return jsonOut_({ error: "Cette inscription a été annulée par votre service de formation." });
+    if (estAnnule_(r)) return jsonOut_({ error: "Cette inscription a été annulée par votre service de formation." });
     return jsonOut_(publicStagiaire_(r, t.headers));
   }
   if (!p.token) return jsonOut_({ error: "Lien incomplet" });
@@ -204,7 +238,7 @@ function doGet(e) {
   ti.headers.forEach(h => { if (h) inscription[h] = r[h]; });
   const ts = lireTable_(feuilleStagiaires_(ss));
   const stagiaires = ts.rows
-    .filter(x => String(x.token) === String(p.token) && x.statut !== STATUT_SUPPRIME)
+    .filter(x => String(x.token) === String(p.token) && !estAnnule_(x))
     .map(x => publicStagiaire_(x, ts.headers));
   return jsonOut_({ inscription: inscription, stagiaires: stagiaires });
 }
@@ -227,23 +261,29 @@ function feuille_(ss, nom, entetes) {
   return sh;
 }
 function feuilleStagiaires_(ss) {
-  const sh = feuille_(ss, SHEET_STAGIAIRES, COLS_STAG);
-  const t = { headers: sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String) };
+  let sh = ss.getSheetByName(SHEET_STAGIAIRES);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_STAGIAIRES);
+    sh.getRange(1, 1, 1, COLS_STAG.length).setValues([COLS_STAG.map(titreCol_)]);
+    stag_formater_(sh);
+  }
+  const t = { headers: sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(h => ID_DE_TITRE[String(h).trim()] || String(h)) };
   assurerColonnes_(sh, t, COLS_STAG);
   return sh;
 }
+function labelFiche_(parts, id) { const r = parts.fiche.find(x => x.id === id); return r ? (r.short || r.q) : id; }
 /* Ajoute en fin de ligne 1 les colonnes absentes (nouvelle question = nouvelle colonne) */
 function assurerColonnes_(sh, t, cles) {
   const h = t.headers.filter(String);
   const manque = cles.filter((c, i) => c && h.indexOf(c) < 0 && cles.indexOf(c) === i);
   if (!manque.length) return;
   if (sh.getMaxColumns() < h.length + manque.length) sh.insertColumnsAfter(sh.getMaxColumns(), h.length + manque.length - sh.getMaxColumns());
-  sh.getRange(1, h.length + 1, 1, manque.length).setValues([manque]).setFontWeight('bold').setBackground('#0a4c6a').setFontColor('#ffffff');
+  sh.getRange(1, h.length + 1, 1, manque.length).setValues([manque.map(titreCol_)]).setFontWeight('bold').setBackground('#0a4c6a').setFontColor('#ffffff');
   t.headers = h.concat(manque);
 }
 function lireTable_(sh) {
   const lastCol = Math.max(sh.getLastColumn(), 1), lastRow = sh.getLastRow();
-  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
+  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => ID_DE_TITRE[String(h).trim()] || String(h));
   const vals = lastRow > 1 ? sh.getRange(2, 1, lastRow - 1, lastCol).getValues() : [];
   const rows = vals.map((v, i) => {
     const o = { _row: i + 2 };
@@ -527,7 +567,7 @@ function relancerStagiairesEnAttente() {
   if (ins) lireTable_(ins).rows.forEach(r => { parToken[String(r.token)] = r; });
   const t = lireTable_(feuilleStagiaires_(ss));
   const sids = [];
-  t.rows.filter(r => r.statut === STATUT_ATTENTE).forEach(r => {
+  t.rows.filter(r => r.statut === STATUT_ATTENTE && !estAnnule_(r)).forEach(r => {
     const i = parToken[String(r.token)] || {};
     const data = { companyName: i.companyName || r.companyName, billingContactName: i.billingContactName || '', formUrl: i.formUrl || FORM_URL_DEFAUT };
     if (emailInvitation_(r, data, cfg)) sids.push(String(r.sid));
@@ -541,4 +581,89 @@ function testEnvoiMail() {
   const to = emailCopie_(P) || P.emailContact;
   MailApp.sendEmail(to, "Test autorisation AAMB stagiaires", "✅ L'envoi d'email fonctionne. Les copies des inscriptions arrivent à : " + to);
   SpreadsheetApp.getActiveSpreadsheet().toast('Email de test envoyé à ' + to, 'AAMB Stagiaires', 5);
+}
+
+/* ---------------------------------------------------------------------
+   Feuille Stagiaires : mise en forme, suivi manuel, validation groupée
+   --------------------------------------------------------------------- */
+function stag_formater_(sh) {
+  const t = lireTable_(sh), n = Math.max(sh.getMaxRows() - 1, 1);
+  const col = id => t.headers.indexOf(id) + 1;
+  sh.getRange(1, 1, 1, t.headers.length).setFontWeight('bold').setBackground('#0a4c6a').setFontColor('#ffffff').setWrap(true).setVerticalAlignment('middle');
+  sh.setFrozenRows(1);
+  if (col('suivi')) {
+    const r = sh.getRange(2, col('suivi'), n, 1);
+    r.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(SUIVI_VALEURS.map(v => v[0]), true).setAllowInvalid(false).build());
+    r.setFontWeight('bold').setHorizontalAlignment('center');
+    const autres = sh.getConditionalFormatRules().filter(x => !x.getRanges().some(g => g.getColumn() === col('suivi')));
+    sh.setConditionalFormatRules(autres.concat(SUIVI_VALEURS.map(v => SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo(v[0]).setBackground(v[1]).setRanges([r]).build())));
+    sh.setColumnWidth(col('suivi'), 110);
+  }
+  if (col('historique')) { sh.setColumnWidth(col('historique'), 420); sh.getRange(2, col('historique'), n, 1).setWrap(true).setFontSize(9); }
+  if (col('correctionsStagiaire')) sh.getRange(2, col('correctionsStagiaire'), n, 1).setWrap(true).setFontSize(9);
+  ['token', 'sid'].forEach(k => { if (col(k)) sh.getRange(2, col(k), n, 1).setFontColor('#7f8c8d').setFontSize(8); });
+  sh.getRange(2, 1, n, t.headers.length).setVerticalAlignment('top');
+}
+
+/* Menu : remet la feuille Stagiaires dans l'ordre lisible (Suivi en tête, titres en français),
+   reprend les anciennes lignes « Supprimé » en « Annulé » et pose « Pré-inscrit » ailleurs. */
+function stag_miseEnForme() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = feuilleStagiaires_(ss);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('Serveur occupé, réessayez.');
+  try {
+    const t = lireTable_(sh);
+    const ordre = COLS_STAG.concat(t.headers.filter(h => h && COLS_STAG.indexOf(h) < 0));
+    const rows = t.rows.filter(r => ordre.some(k => r[k] !== '' && r[k] !== undefined && r[k] !== null)).map(r => {
+      if (r.statut === STATUT_SUPPRIME) { r.statut = r.completeLe ? STATUT_COMPLET : STATUT_ATTENTE; r.suivi = SUIVI_ANNULE; r.suiviLe = r.suiviLe || r.majLe || ''; }
+      if (!r.suivi) { r.suivi = SUIVI_PREINSCRIT; r.suiviLe = r.suiviLe || r.majLe || ''; }
+      if (!r.historique) r.historique = (r.majLe || '') + ' : ' + (r.suivi === SUIVI_ANNULE ? 'annulé (avant la mise en place du suivi)' : 'pré-inscrit (avant la mise en place du suivi)');
+      return ordre.map(k => valeurTexte_(r[k]));
+    });
+    sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), Math.max(sh.getLastColumn(), ordre.length)).clearContent().clearDataValidations();
+    if (sh.getMaxColumns() < ordre.length) sh.insertColumnsAfter(sh.getMaxColumns(), ordre.length - sh.getMaxColumns());
+    sh.getRange(1, 1, 1, ordre.length).setValues([ordre.map(titreCol_)]);
+    if (rows.length) sh.getRange(2, 1, rows.length, ordre.length).setNumberFormat('@').setValues(rows);
+    stag_formater_(sh);
+  } finally { lock.releaseLock(); }
+  try { SpreadsheetApp.getUi().alert('✅ Feuille Stagiaires mise en forme : colonne « Suivi » (Pré-inscrit / Validé / Annulé), date et historique de chaque stagiaire.'); } catch (e) { /* lancé depuis l'éditeur */ }
+}
+
+/* Changement manuel du Suivi dans la feuille : date + ligne d'historique */
+function stag_surModification_(e) {
+  try {
+    if (!e || !e.range) return;
+    const sh = e.range.getSheet();
+    if (sh.getName() !== SHEET_STAGIAIRES || e.range.getRow() < 2) return;
+    const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(x => ID_DE_TITRE[String(x).trim()] || String(x));
+    const cS = h.indexOf('suivi') + 1, cD = h.indexOf('suiviLe') + 1, cH = h.indexOf('historique') + 1;
+    if (!cS || cS < e.range.getColumn() || cS > e.range.getLastColumn()) return;
+    const now = maintenant_();
+    for (let r = e.range.getRow(); r <= e.range.getLastRow(); r++) {
+      const v = String(sh.getRange(r, cS).getValue()).trim(); if (!v) continue;
+      if (cD) sh.getRange(r, cD).setNumberFormat('@').setValue(now);
+      if (cH) { const old = String(sh.getRange(r, cH).getValue()); sh.getRange(r, cH).setValue((old ? old + '\n' : '') + now + ' : suivi passé à « ' + v + ' » (modification manuelle)'); }
+    }
+  } catch (err) { /* ne bloque jamais la saisie */ }
+}
+
+/* Menu : passe à « Validé » tous les stagiaires (non annulés) de l'inscription de la ligne sélectionnée
+   (feuille Stagiaires ou Inscriptions), par ex. à réception du bon de commande signé. */
+function stag_validerInscription() {
+  const ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActiveSpreadsheet();
+  const actif = ss.getActiveSheet(), ligne = ss.getActiveRange() ? ss.getActiveRange().getRow() : 0;
+  if (ligne < 2 || [SHEET_STAGIAIRES, SHEET_INSCRIPTIONS].indexOf(actif.getName()) < 0) { ui.alert('Sélectionnez d\'abord une ligne de la feuille « Stagiaires » ou « Inscriptions ».'); return; }
+  const ta = lireTable_(actif), r0 = ta.rows.find(x => x._row === ligne);
+  const token = r0 && String(r0.token || '');
+  if (!token) { ui.alert('Aucune inscription sur cette ligne.'); return; }
+  const st = feuilleStagiaires_(ss), t = lireTable_(st), now = maintenant_();
+  const cibles = t.rows.filter(x => String(x.token) === token && !estAnnule_(x) && x.suivi !== SUIVI_VALIDE);
+  if (!cibles.length) { ui.alert('Tous les stagiaires de cette inscription sont déjà validés (ou annulés).'); return; }
+  const rep = ui.alert('Valider ' + cibles.length + ' stagiaire(s) de « ' + (r0.companyName || '') + ' » ?', cibles.map(x => '• ' + x.nom + ' ' + x.prenom).join('\n'), ui.ButtonSet.YES_NO);
+  if (rep !== ui.Button.YES) return;
+  cibles.forEach(x => { x.suivi = SUIVI_VALIDE; x.suiviLe = now; histo_(x, 'validé (bon de commande signé reçu)'); x._dirty = true; });
+  ecrireTable_(st, t);
+  ui.alert('✅ ' + cibles.length + ' stagiaire(s) validé(s).');
 }

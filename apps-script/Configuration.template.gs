@@ -185,6 +185,9 @@ function cfg_ajouterMenu() {
     .addItem('🔄 Publier les modifications maintenant', 'cfg_viderCache')
     .addItem('➕ Ajouter les paramètres manquants', 'cfg_completerParametres')
     .addSeparator()
+    .addItem('✅ Valider les stagiaires de l\'inscription sélectionnée', 'stag_validerInscription')
+    .addItem('📋 Mettre en forme la feuille Stagiaires (suivi)', 'stag_miseEnForme')
+    .addSeparator()
     .addItem('📧 Relancer les stagiaires « En attente »', 'relancerStagiairesEnAttente')
     .addItem("✉️ Tester l'envoi d'email", 'testEnvoiMail')
     .addSeparator()
@@ -488,6 +491,9 @@ function cfg_creerAide_(ss) {
     ['nom / prenom / email (partie G)', 'Nom, prénom et email du stagiaire : c\'est à cet email que partent son lien personnel et sa confirmation.'],
     ['', ''],
     ['FEUILLE PARAMÈTRES', 'Titre, lieu et dates, adresses email de l\'AAMB (contact, copie des inscriptions, retour du bon de commande), tarifs et date limite, mention de pré-inscription et textes du bon de commande. Modifier uniquement la colonne « Valeur ».'],
+    ['FEUILLE STAGIAIRES', 'Une ligne par stagiaire. « ID inscription » fait le lien avec la ligne du service de formation dans « Inscriptions ».'],
+    ['Suivi', 'Pré-inscrit : posé automatiquement à l\'inscription. Validé : à choisir à réception du bon de commande signé (ou menu AAMB Stagiaires > Valider les stagiaires de l\'inscription sélectionnée). Annulé : posé automatiquement quand le service de formation retire le stagiaire. Chaque changement est daté et noté dans l\'Historique.'],
+    ['Infos du stagiaire', 'En attente / Complété : le stagiaire a-t-il complété sa page (n° d\'adhérent, régime…) ?'],
     ['Nouvelle édition', 'Menu AAMB Stagiaires > Archiver les inscriptions : copie « Inscriptions », « Stagiaires » et « Historique » puis les vide.'],
     ['Attention', 'Supprimer une question ne supprime pas sa colonne dans les feuilles de réponses (les anciennes réponses sont conservées). Une nouvelle question crée automatiquement sa colonne au premier envoi.']
   ];

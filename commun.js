@@ -8,7 +8,7 @@
 
 // Adresse du Google Apps Script (Déployer > Gérer les déploiements).
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbymvNEeud6Htq753M5ytDfBq57TnuScB3eecRYTsoyvhmQ4VFQAzmPiklXiQxp3BNhK/exec';
-const APP_VERSION = '2.5';
+const APP_VERSION = '2.6';
 const CONFIG_CACHE_KEY = 'aamb_stagiaires_config_v1';
 const CONFIG_TIMEOUT_MS = 8000;
 

@@ -95,9 +95,10 @@ function addStagiaire(data) {
   if (d.prix !== undefined && d.prix !== '') g.dataset.prix = String(parseAmount(d.prix));
   g._extra = { statut: d.statut || '' };
   S.parts.complement.forEach(r => { g._extra[r.id] = d[r.id] || ''; });
-  const pill = d.statut ? (/compl/i.test(d.statut)
+  const valide = d.suivi === 'Validé' ? '<span class="status-pill ok" title="Inscription validée par l\'AAMB">✓ Validé par l\'AAMB</span>' : '';
+  const pill = valide + (d.statut ? (/compl/i.test(d.statut)
     ? '<span class="status-pill ok" title="Le stagiaire a complété ses informations">✓ Infos complétées</span>'
-    : '<span class="status-pill wait" title="Le stagiaire n\'a pas encore complété ses informations">En attente du stagiaire</span>') : '';
+    : '<span class="status-pill wait" title="Le stagiaire n\'a pas encore complété ses informations">En attente du stagiaire</span>') : '');
   g.innerHTML = `<div class="person-title"><span><span class="person-number"></span>${pill}</span><button type="button" class="btn-remove-person" title="Retirer" aria-label="Retirer">✕</button></div><div class="person-body"></div>`;
   F.renderItems(S.parts.fiche, $('.person-body', g));
   box.appendChild(g);
